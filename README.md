@@ -120,3 +120,11 @@ Then the app locks itself in: no status bar, Home and Recents do nothing, no loc
 ## Team attendance
 
 Hidden on purpose: on a store tablet long-press the **EDT logo** for 2 s → name → PIN → selfie. Dashboard → bottom of the sidebar → **Team attendance**. Selfies are private and deleted after 60 days (`ATTENDANCE_PHOTO_DAYS`).
+
+## Insights, offers, send to my phone, compare, reviews
+
+- **Insights** (dashboard): visits, products opened, videos, hair tests, portraits, busy hours, store comparison and offer leads (CSV). Tablets send anonymous taps in small batches (`events` table) — no names or photos.
+- **Offers** (dashboard): *Price offer* (lower in-store price on tablets/TV, struck-through old price), *Banner* (welcome/home screen + TV), *Phone code* (store-only Shopify discount code for Send to my phone). Start/end times switch them on and off.
+- **Send to my phone** (tablet product page): QR → `/go` page on the customer's phone with the product, the store code (after a mobile number, if the offer asks) and an edtworld.com link that applies the code (`/discount/<code>?redirect=…`, with UTM tags per store). Links are signed so they can't be edited to another store.
+- **Compare** (tablet): rows from Dashboard → Products → Compare; a product can also be compared with a typical alternative.
+- **Reviews**: rating and count are read from each product page when products sync; featured Loox reviews (4★+) were imported from Shopify and can be hidden per product. Stars show once a product has 5+ reviews.

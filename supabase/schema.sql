@@ -339,3 +339,15 @@ revoke execute on function public.content_rev() from anon, authenticated, public
 
 -- v3.1 · test reports per product: [{id,title,lab,date,pdf,pages[]}]
 alter table public.products add column if not exists reports jsonb not null default '[]';
+
+-- ============================================================
+-- v4 · insights, offers, send-to-phone leads, compare, reviews
+-- ============================================================
+alter table public.products
+  add column if not exists sh_rating numeric,
+  add column if not exists sh_review_count int,
+  add column if not exists sh_reviews jsonb not null default '[]',
+  add column if not exists hidden_reviews text[] not null default '{}',
+  add column if not exists specs jsonb not null default '[]',
+  add column if not exists compare_label text;
+-- (offers, leads, events tables, content_rev() with offers, and insights() — see migration insights_offers_compare_reviews)

@@ -117,7 +117,8 @@ export function effectiveProduct(p, mediaById, videoIdsByProduct) {
     bullets: Array.isArray(p.bullets) ? p.bullets.filter(Boolean) : [],
     video: video ? { id: video.id, url: video.url, name: video.name } : null,
     videoIds: videoIdsByProduct.get(p.id) || [],
-    rating: num(p.sh_rating), reviewCount: p.sh_review_count || 0,
+    // Stars only once a product has a few reviews (2 reviews can't speak for a product).
+    rating: (p.sh_review_count || 0) >= 5 ? num(p.sh_rating) : null, reviewCount: p.sh_review_count || 0,
     reviews: (Array.isArray(p.sh_reviews) ? p.sh_reviews : [])
       .filter((r) => r && !(p.hidden_reviews || []).includes(r.id) && (r.rating || 0) >= 4 && String(r.text || '').trim().length >= 12)
       .slice(0, 12),

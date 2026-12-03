@@ -36,7 +36,7 @@ const productView = (prod, priceOffer) => {
     title: prod.title || prod.sh_title, tagline: prod.tagline || '', image: gallery[0] || prod.image_url || prod.sh_image,
     price, offerPrice, offerLabel: offerPrice != null ? (priceOffer.title || 'Store offer') : null,
     compareAt: prod.sh_compare_at ? Number(prod.sh_compare_at) : null,
-    rating: prod.sh_rating ? Number(prod.sh_rating) : null, reviewCount: prod.sh_review_count || 0,
+    rating: prod.sh_rating && (prod.sh_review_count || 0) >= 5 ? Number(prod.sh_rating) : null, reviewCount: prod.sh_review_count || 0,
   };
 };
 
