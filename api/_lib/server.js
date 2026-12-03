@@ -1,0 +1,218 @@
+// Shared server helpers for the EDT Offline API (Vercel functions).
+// Files in api/_lib are not exposed as endpoints.
+import { createClient } from '@supabase/supabase-js';
+import crypto from 'node:crypto';
+
+export const SUPABASE_URL = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').replace(/\/+$/, '');
+const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+
+export class HttpError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+
+let client = null;
+export function db() {
+  if (!SUPABASE_URL || !SERVICE_KEY) throw new HttpError(500, 'Server not set up: add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Vercel');
+  client ||= createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+  return client;
+}
+
+export const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
+export const randomKey = (bytes = 16) => crypto.randomBytes(bytes).toString('hex');
+
+export function secretMatches(secret, hash) {
+  if (!secret || !hash) return false;
+  const a = Buffer.from(sha256(secret)); const b = Buffer.from(hash);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+// Short, easy-to-type pairing code (no 0/O/1/I/L).
+const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export function pairCode() {
+  const bytes = crypto.randomBytes(6);
+  return Array.from(bytes, (b) => ALPHA[b % ALPHA.length]).join('');
+}
+export const normalizeCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+// Every device listens on its own private-by-obscurity channel.
+export const channelFor = (device) => `edtdev-${device.id}-${device.channel_key}`;
+
+// Push messages to devices through Supabase Realtime (HTTP broadcast).
+export async function broadcast(messages) {
+  if (!messages.length) return;
+  const headers = { apikey: SERVICE_KEY, 'Content-Type': 'application/json' };
+  if (SERVICE_KEY.startsWith('eyJ')) headers.Authorization = `Bearer ${SERVICE_KEY}`;
+  try {
+    const r = await fetch(`${SUPABASE_URL}/realtime/v1/api/broadcast`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ messages: messages.map((m) => ({ topic: m.topic, event: m.event, payload: m.payload || {}, private: false })) }),
+    });
+    if (!r.ok) console.warn('broadcast failed', r.status, await r.text());
+  } catch (e) {
+    console.warn('broadcast error', e.message);
+  }
+}
+
+export const toDevice = (device, event, payload = {}) => ({ topic: channelFor(device), event, payload });
+
+// Wrap a handler: JSON in/out, errors → { error }.
+export function handler(fn) {
+  return async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      let body = req.body;
+      if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
+      const out = await fn(req, body || {}, res);
+      if (!res.headersSent) res.status(200).json(out ?? { ok: true });
+    } catch (e) {
+      const status = e instanceof HttpError ? e.status : 500;
+      if (status === 500) console.error(e);
+      if (!res.headersSent) res.status(status).json({ error: e.message || 'Server error' });
+    }
+  };
+}
+
+export function must(cond, status, message) { if (!cond) throw new HttpError(status, message); }
+
+export function check(result, what = 'Database') {
+  if (result.error) throw new HttpError(500, `${what}: ${result.error.message}`);
+  return result.data;
+}
+
+// ---------- authenticated device ----------
+export async function loadDevice(id, secret) {
+  must(typeof id === 'string' && id.length > 10, 400, 'Missing device id');
+  const { data, error } = await db().from('devices').select('*').eq('id', id).maybeSingle();
+  if (error) throw new HttpError(500, error.message);
+  must(data, 404, 'Unknown device');
+  must(secretMatches(secret, data.secret_hash), 403, 'Bad device secret');
+  return data;
+}
+
+// ---------- products, videos and loops as devices see them ----------
+const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
+export const categoryOf = (title = '') => (/suki|dryer|hair/i.test(title) ? 'beauty' : 'kitchen');
+
+export function effectiveProduct(p, mediaById, videoIdsByProduct) {
+  const video = p.video_id ? mediaById.get(p.video_id) : null;
+  const images = Array.isArray(p.sh_images) ? p.sh_images : [];
+  const image = p.image_url || p.sh_image || images[0] || null;
+  const title = p.title || p.sh_title || 'Untitled';
+  return {
+    id: p.id,
+    handle: p.handle,
+    title,
+    category: categoryOf(`${title} ${p.handle || ''}`),
+    tagline: p.tagline || '',
+    price: num(p.price) ?? num(p.sh_price),
+    compareAt: num(p.sh_compare_at),
+    image,
+    images: [image, ...images.filter((u) => u !== image)].filter(Boolean).slice(0, 8),
+    description: p.description || p.sh_description || '',
+    bullets: Array.isArray(p.bullets) ? p.bullets.filter(Boolean) : [],
+    video: video ? { id: video.id, url: video.url, name: video.name } : null,
+    videoIds: videoIdsByProduct.get(p.id) || [],
+    sort: p.sort,
+  };
+}
+
+export const libraryItem = (m) => ({
+  id: m.id, url: m.url, thumb: m.thumb_url || null, name: m.name, source: m.source || 'upload',
+  credit: m.credit || null, caption: (m.caption || '').slice(0, 220), productIds: m.product_ids || [],
+  w: m.width || null, h: m.height || null, duration: m.duration ? Number(m.duration) : null,
+});
+
+// Turn a loop into the ordered list of video ids it plays.
+export function resolveLoop(loop, library) {
+  const byId = new Map(library.map((v) => [v.id, v]));
+  let ids = [];
+  if (loop.mode === 'assorted') {
+    const lists = (loop.product_ids || []).map((pid) => library.filter((v) => v.productIds.includes(pid)).slice(0, loop.per_product || 3));
+    const longest = Math.max(0, ...lists.map((l) => l.length));
+    for (let i = 0; i < longest; i++) for (const l of lists) if (l[i] && !ids.includes(l[i].id)) ids.push(l[i].id);
+  } else {
+    ids = (loop.video_ids || []).filter((id) => byId.has(id));
+  }
+  return { id: loop.id, name: loop.name, mode: loop.mode, videoIds: ids, productIds: loop.product_ids || [], startsOn: loop.starts_on, endsOn: loop.ends_on };
+}
+
+export async function loadCatalog({ onlyActive = true } = {}) {
+  const sb = db();
+  let q = sb.from('products').select('*').order('sort').order('created_at');
+  if (onlyActive) q = q.eq('active', true);
+  const [products, media, loops] = await Promise.all([
+    q,
+    sb.from('media').select('*').order('created_at', { ascending: false }),
+    sb.from('loops').select('*').order('created_at'),
+  ]);
+  const mediaRows = check(media, 'Media');
+  const mediaById = new Map(mediaRows.map((m) => [m.id, m]));
+  const library = mediaRows.filter((m) => m.kind === 'video' && !m.hidden).map(libraryItem);
+  const videoIdsByProduct = new Map();
+  for (const v of library) for (const pid of v.productIds) videoIdsByProduct.set(pid, [...(videoIdsByProduct.get(pid) || []), v.id]);
+  return {
+    products: check(products, 'Products').map((p) => effectiveProduct(p, mediaById, videoIdsByProduct)),
+    media: mediaRows,
+    library,
+    loops: check(loops, 'Loops').map((l) => resolveLoop(l, library)),
+  };
+}
+
+// ---------- dashboard staff ----------
+export async function staffEmail(req) {
+  const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  must(token, 401, 'Not signed in');
+  const { data, error } = await db().auth.getUser(token);
+  must(!error && data?.user?.email, 401, 'Session expired — sign in again');
+  const email = data.user.email.toLowerCase();
+  const { data: staff } = await db().from('staff').select('email').ilike('email', email).maybeSingle();
+  must(staff, 403, `${email} is not on the staff list`);
+  return email;
+}
+
+// Staff PIN on store devices (tablet staff panel).
+export const STAFF_PIN = String(process.env.STAFF_PIN || process.env.VITE_REMOTE_PIN || '2580');
+
+export async function contentRev() {
+  const { data, error } = await db().rpc('content_rev');
+  if (error) throw new HttpError(500, error.message);
+  return data;
+}
+
+export const publicUrl = (bucket, path) => db().storage.from(bucket).getPublicUrl(path).data.publicUrl;
+
+// Upload a portrait (base64 JPEG/PNG) and tell the TV.
+export async function storePortrait({ tv, imageBase64, mime = 'image/jpeg', source }) {
+  must(typeof imageBase64 === 'string' && imageBase64.length > 1000, 400, 'Missing image');
+  must(imageBase64.length < 6_000_000, 413, 'Image too large');
+  const ext = mime.includes('png') ? 'png' : 'jpg';
+  const path = `${tv.id}/${new Date().toISOString().slice(0, 10)}/${Date.now()}-${randomKey(4)}.${ext}`;
+  const up = await db().storage.from('portraits').upload(path, Buffer.from(imageBase64, 'base64'), { contentType: mime, upsert: false });
+  if (up.error) throw new HttpError(500, `Upload: ${up.error.message}`);
+  const url = publicUrl('portraits', path);
+  const row = check(await db().from('portraits').insert({ tv_id: tv.id, store_id: tv.store_id, source, url, storage_path: path }).select('id, created_at').single(), 'Portraits');
+  await broadcast([toDevice(tv, 'cmd', { type: 'portrait', id: row.id, url, ts: Date.parse(row.created_at) })]);
+  await prunePortraits();
+  return { id: row.id, url };
+}
+
+export const APP_ORIGIN = (req) => {
+  const host = req.headers['x-forwarded-host'] || req.headers.host;
+  const proto = req.headers['x-forwarded-proto'] || 'https';
+  return process.env.PUBLIC_APP_URL || `${proto}://${host}`;
+};
+
+// Customer photos aren't kept forever: portraits older than PORTRAIT_KEEP_DAYS
+// (default 30) are deleted, a batch at a time, whenever a new one arrives.
+export async function prunePortraits() {
+  try {
+    const days = Number(process.env.PORTRAIT_KEEP_DAYS || 30);
+    const cutoff = new Date(Date.now() - days * 864e5).toISOString();
+    const { data } = await db().from('portraits').select('id, storage_path').lt('created_at', cutoff).limit(100);
+    if (!data?.length) return;
+    const paths = data.map((p) => p.storage_path).filter(Boolean);
+    if (paths.length) await db().storage.from('portraits').remove(paths);
+    await db().from('portraits').delete().in('id', data.map((p) => p.id));
+  } catch (e) { console.warn('prunePortraits', e.message); }
+}

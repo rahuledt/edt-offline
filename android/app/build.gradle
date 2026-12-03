@@ -1,0 +1,49 @@
+plugins { id 'com.android.application' }
+
+def runNumber = (System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int
+
+android {
+    namespace 'in.edt.tv'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'in.edt.tv'
+        minSdk 26  // Android 8+; every current Xiaomi / Google TV qualifies
+        targetSdk 34
+        versionCode runNumber
+        versionName "1.0.${runNumber}"
+        // The web app this shell loads. Each device pairs itself from there.
+        buildConfigField 'String', 'APP_URL', '"https://edt-offline.vercel.app/device"'
+    }
+
+    buildFeatures { buildConfig true }
+
+    signingConfigs {
+        release {
+            def ks = file('edt-tv.keystore')
+            if (ks.exists()) {
+                storeFile ks
+                storePassword System.getenv('EDT_TV_KEYSTORE_PASSWORD')
+                keyAlias 'edt-tv'
+                keyPassword System.getenv('EDT_TV_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig file('edt-tv.keystore').exists() ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

@@ -1,0 +1,263 @@
+// D06/D07 · Stores & screens — pair devices, set up each tablet and TV.
+import React, { useMemo, useState } from 'react';
+import { Plus, Monitor, Tablet, Zap, RotateCw, Trash2, Download, X } from 'lucide-react';
+import { supabase } from '../lib/supabaseClient.js';
+import { C, MONO, Data, Text, Btn, Eyebrow, Toggle, Chip } from '../ui/kit.jsx';
+import { withTvDefaults, withTabletDefaults } from '../lib/displayDefaults.js';
+import { PageHead, Field, Input, Select, Sheet, Status, Notice, Segmented, Empty } from './dui.jsx';
+import { adminApi, must, notifyDevices } from './api.js';
+
+const ptitle = (p) => p.title || p.sh_title || 'Untitled';
+
+export default function Devices({ data, reload }) {
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [storeOpen, setStoreOpen] = useState(null); // store row or {}
+  const [flash, setFlash] = useState('');
+  const say = (t) => { setFlash(t); setTimeout(() => setFlash(''), 3000); };
+
+  const groups = useMemo(() => {
+    const byStore = new Map(data.stores.map((s) => [s.id, { store: s, devices: [] }]));
+    const none = { store: { id: null, name: 'No store' }, devices: [] };
+    for (const d of data.devices) (byStore.get(d.store_id) || none).devices.push(d);
+    return [...byStore.values(), none].filter((g) => g.devices.length || g.store.id);
+  }, [data.devices, data.stores]);
+
+  const cmd = async (d, type) => {
+    try { await adminApi('command', { deviceId: d.id, cmd: { type } }); say(`Sent to ${d.name}`); } catch (e) { say(e.message); }
+  };
+
+  return (
+    <>
+      <PageHead eyebrow={`${data.devices.length} screens · ${data.stores.length} stores`} title="Stores & screens"
+        actions={<><Btn kind="light" h={44} onClick={() => setStoreOpen({})}>Add store</Btn><Btn kind="dark" h={44} icon={<Plus size={16} />} onClick={() => setAdding(true)}>Add screen</Btn></>} />
+      {flash && <Notice>{flash}</Notice>}
+      {!data.stores.length && !data.devices.length && (
+        <Empty title="Start with a store." action={<Btn kind="dark" h={44} onClick={() => setStoreOpen({})}>Add store</Btn>}>
+          Add each EDT store, then pair its TVs and tablets. Install the app from edt-offline.vercel.app/app.apk — each screen shows a 6-letter code.
+        </Empty>
+      )}
+      {groups.map(({ store, devices }) => (
+        <div key={store.id || 'none'}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+            <Eyebrow>{store.city ? `${store.name} · ${store.city}` : store.name}</Eyebrow>
+            {store.id && <button type="button" onClick={() => setStoreOpen(store)} style={{ ...MONO, background: 'transparent', border: 0, color: C.clay, fontSize: 11, textTransform: 'uppercase', cursor: 'pointer' }}>Edit store</button>}
+          </div>
+          {devices.length === 0 && <Text size={14} color={C.clay} style={{ padding: '12px 0' }}>No screens here yet.</Text>}
+          {devices.map((d) => {
+            const Icon = d.role === 'tablet' ? Tablet : Monitor;
+            const linked = d.role === 'tablet' ? data.devices.find((x) => x.id === d.linked_tv_id) : null;
+            const s = d.status || {};
+            return (
+              <div key={d.id} onClick={() => setEditing(d.id)} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '14px 0', borderBottom: `1px solid ${C.line}`, cursor: 'pointer', flexWrap: 'wrap' }}>
+                <Icon size={20} />
+                <div style={{ flex: '1 1 200px', minWidth: 0 }}><Text size={16} weight={500} lh={1.2}>{d.name}</Text><Status ts={d.last_seen} /></div>
+                <Text size={13} color={C.clay} style={{ flex: '1 1 200px' }}>{d.role === 'tablet' ? (linked ? `Controls ${linked.name}` : 'Not linked to a TV') : (s.loop ? `Loop · ${s.loop}` : withTvDefaults(d.config).mode)}</Text>
+                <Data size={11}>{d.app_version || ''}</Data>
+                <div style={{ display: 'flex', gap: 6 }} onClick={(e) => e.stopPropagation()}>
+                  <Btn kind="light" h={36} icon={<Zap size={14} />} title="Identify" onClick={() => cmd(d, 'identify')} />
+                  <Btn kind="light" h={36} icon={<RotateCw size={14} />} title="Reload" onClick={() => cmd(d, 'reload')} />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ))}
+      {adding && <AddDevice stores={data.stores} onClose={() => setAdding(false)} onDone={(dev) => { setAdding(false); reload(['devices']); say(`Paired ${dev.name}`); setEditing(dev.id); }} />}
+      {storeOpen && <StoreSheet store={storeOpen} onClose={() => setStoreOpen(null)} reload={reload} />}
+      {editing && data.devices.find((x) => x.id === editing) && (
+        <DeviceSheet device={data.devices.find((x) => x.id === editing)} data={data} reload={reload} onClose={() => setEditing(null)} cmd={cmd} />
+      )}
+    </>
+  );
+}
+
+function StoreSheet({ store, onClose, reload }) {
+  const [name, setName] = useState(store.name || '');
+  const [city, setCity] = useState(store.city || '');
+  const save = async () => {
+    if (store.id) must(await supabase.from('stores').update({ name, city }).eq('id', store.id));
+    else must(await supabase.from('stores').insert({ name, city }));
+    await reload(['stores']); onClose();
+  };
+  const remove = async () => {
+    if (!window.confirm(`Delete ${store.name}? Its screens stay paired, just without a store.`)) return;
+    must(await supabase.from('stores').delete().eq('id', store.id)); await reload(['stores', 'devices']); onClose();
+  };
+  return (
+    <Sheet title={store.id ? store.name : 'New store'} eyebrow="Store" onClose={onClose} width={520}
+      footer={<>{store.id && <Btn kind="light" onClick={remove}>Delete</Btn>}<Btn kind="dark" onClick={save} disabled={!name.trim()}>Save</Btn></>}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <Field label="Store name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Bandra" autoFocus /></Field>
+        <Field label="City"><Input value={city} onChange={(e) => setCity(e.target.value)} placeholder="Mumbai" /></Field>
+      </div>
+    </Sheet>
+  );
+}
+
+function AddDevice({ stores, onClose, onDone }) {
+  const [code, setCode] = useState('');
+  const [name, setName] = useState('');
+  const [role, setRole] = useState('tablet');
+  const [storeId, setStoreId] = useState(stores[0]?.id || '');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    setBusy(true); setErr('');
+    try { const r = await adminApi('claim', { pairCode: code, name, role, storeId: storeId || null }); onDone(r.device); } catch (e) { setErr(e.message); }
+    setBusy(false);
+  };
+  return (
+    <Sheet title="Pair a screen" eyebrow="Add screen" onClose={onClose} width={560}
+      footer={<><Btn kind="light" onClick={onClose}>Cancel</Btn><Btn kind="dark" onClick={submit} disabled={busy || code.replace(/\W/g, '').length < 6}>{busy ? 'Pairing…' : 'Pair'}</Btn></>}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <Text size={14} color={C.clay}>Open EDT Offline on the TV or tablet. Type the 6-letter code it shows.</Text>
+        <Field label="Code on the screen"><Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="K7F 92Q" autoFocus style={{ ...MONO, fontSize: 24, height: 56, letterSpacing: '0.15em' }} /></Field>
+        <Field label="This screen is a"><Segmented value={role} onChange={setRole} options={[['tablet', 'Tablet'], ['tv', 'TV']]} /></Field>
+        <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder={role === 'tv' ? 'Window TV' : 'Counter tablet'} /></Field>
+        <Field label="Store"><Select value={storeId} onChange={(e) => setStoreId(e.target.value)}><option value="">No store</option>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
+        {err && <Notice tone="error">{err}</Notice>}
+      </div>
+    </Sheet>
+  );
+}
+
+const Section = ({ title, children }) => (
+  <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: 22, marginBottom: 22, borderBottom: `1px solid ${C.line}` }}>
+    <Eyebrow>{title}</Eyebrow>{children}
+  </div>
+);
+const SwitchRow = ({ label, sub, on, onChange }) => (
+  <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '6px 0' }}>
+    <div style={{ flex: 1 }}><Text size={15} lh={1.25}>{label}</Text>{sub && <Data size={10}>{sub}</Data>}</div>
+    <Toggle on={on} onChange={onChange} label={label} />
+  </div>
+);
+
+function DeviceSheet({ device: d, data, reload, onClose, cmd }) {
+  const isTv = d.role === 'tv';
+  const [name, setName] = useState(d.name || '');
+  const [storeId, setStoreId] = useState(d.store_id || '');
+  const [linked, setLinked] = useState(d.linked_tv_id || '');
+  const [cfg, setCfg] = useState(isTv ? withTvDefaults(d.config) : withTabletDefaults(d.config));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const set = (patch) => setCfg((c) => ({ ...c, ...patch }));
+  const tvs = data.devices.filter((x) => x.role === 'tv');
+  const loops = data.loops;
+  const products = data.products.filter((p) => p.active);
+
+  const save = async () => {
+    setBusy(true); setErr('');
+    try {
+      must(await supabase.from('devices').update({ name: name.trim() || d.name, store_id: storeId || null, linked_tv_id: isTv ? null : (linked || null), config: cfg }).eq('id', d.id));
+      await notifyDevices([d.id]); await reload(['devices']); onClose();
+    } catch (e) { setErr(e.message); }
+    setBusy(false);
+  };
+  const remove = async () => {
+    if (!window.confirm(`Remove ${d.name}? It will show a new pairing code.`)) return;
+    try { await adminApi('deleteDevice', { deviceId: d.id }); await reload(['devices']); onClose(); } catch (e) { setErr(e.message); }
+  };
+  const rotate = async () => { if (window.confirm('Make a new phone-booth QR? The old one stops working.')) { await adminApi('rotateBoothKey', { deviceId: d.id }); reload(['devices']); } };
+  const loopSelect = (value, onChange) => (
+    <Select value={value || ''} onChange={(e) => onChange(e.target.value || null)}>
+      <option value="">All videos (assorted)</option>{loops.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+    </Select>
+  );
+
+  return (
+    <Sheet title={d.name} eyebrow={`${isTv ? 'TV' : 'Tablet'} · ${data.stores.find((s) => s.id === d.store_id)?.name || 'No store'}`} onClose={onClose}
+      footer={<><Btn kind="light" icon={<Trash2 size={14} />} onClick={remove}>Remove</Btn><Btn kind="dark" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Btn></>}>
+      <Section title="Device">
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+          <Field label="Name" style={{ flex: '1 1 220px' }}><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
+          <Field label="Store" style={{ flex: '1 1 220px' }}><Select value={storeId} onChange={(e) => setStoreId(e.target.value)}><option value="">No store</option>{data.stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
+        </div>
+        <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+          <Status ts={d.last_seen} /><Data size={11}>{`App ${d.app_version || '—'}`}</Data><Data size={11}>{`ID ${d.id.slice(0, 8)}`}</Data>
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <Btn kind="light" h={40} icon={<Zap size={14} />} onClick={() => cmd(d, 'identify')}>Identify</Btn>
+          <Btn kind="light" h={40} icon={<RotateCw size={14} />} onClick={() => cmd(d, 'reload')}>Reload</Btn>
+          <Btn kind="light" h={40} icon={<Download size={14} />} onClick={() => cmd(d, 'updateApp')} title="Downloads the newest app build; staff tap Update on the screen">Update app</Btn>
+        </div>
+      </Section>
+
+      {!isTv && (
+        <>
+          <Section title="Modules">
+            {[['products', 'Products', 'Prices, details, videos'], ['watch', 'Watch', 'Customer videos feed'], ['hair', 'SUKI hair test', 'Needs the scope plugged in'], ['booth', 'Anime portrait', 'Uses the tablet camera']].map(([k, l, s]) => (
+              <SwitchRow key={k} label={l} sub={s} on={cfg.modules[k]} onChange={(v) => set({ modules: { ...cfg.modules, [k]: v } })} />
+            ))}
+          </Section>
+          <Section title="Attract loop & TV">
+            <Field label="When nobody is using the tablet, play">{loopSelect(cfg.attractLoopId, (v) => set({ attractLoopId: v }))}</Field>
+            <Field label="Linked TV"><Select value={linked} onChange={(e) => setLinked(e.target.value)}><option value="">No TV</option>{tvs.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></Field>
+            <SwitchRow label="Opening a product plays it on the TV" on={cfg.sendToTv} onChange={(v) => set({ sendToTv: v })} />
+            <SwitchRow label="Show hair-test routines on the TV" sub="Routine only — never names or photos" on={cfg.hairOnTv} onChange={(v) => set({ hairOnTv: v })} />
+            <Field label="Back to the attract loop after"><Select value={cfg.idleSeconds} onChange={(e) => set({ idleSeconds: Number(e.target.value) })}>{[30, 60, 90, 120, 180].map((s) => <option key={s} value={s}>{`${s} s without a touch`}</option>)}</Select></Field>
+          </Section>
+          <Section title="Products on this tablet">
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <Chip on={!cfg.productIds.length} onClick={() => set({ productIds: [] })}>All active</Chip>
+              {products.map((p) => {
+                const on = cfg.productIds.includes(p.id);
+                return <Chip key={p.id} on={on} onClick={() => set({ productIds: on ? cfg.productIds.filter((x) => x !== p.id) : [...cfg.productIds, p.id] })}>{ptitle(p).slice(0, 28)}</Chip>;
+              })}
+            </div>
+          </Section>
+        </>
+      )}
+
+      {isTv && (
+        <>
+          <Section title="What it shows">
+            <Segmented value={cfg.mode} onChange={(v) => set({ mode: v })} options={[['loop', 'Video loop'], ['booth', 'Anime booth'], ['standby', 'Standby']]} />
+            <Field label="Default loop">{loopSelect(cfg.loopId, (v) => set({ loopId: v }))}</Field>
+          </Section>
+          <Section title="Schedule · by time of day">
+            {cfg.schedule.map((s, i) => (
+              <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                <Field label="From" style={{ width: 140 }}><Input type="time" value={s.from} onChange={(e) => set({ schedule: cfg.schedule.map((x, k) => (k === i ? { ...x, from: e.target.value } : x)) })} /></Field>
+                <Field label="To" style={{ width: 140 }}><Input type="time" value={s.to} onChange={(e) => set({ schedule: cfg.schedule.map((x, k) => (k === i ? { ...x, to: e.target.value } : x)) })} /></Field>
+                <Field label="Play" style={{ flex: '1 1 200px' }}>{loopSelect(s.loopId, (v) => set({ schedule: cfg.schedule.map((x, k) => (k === i ? { ...x, loopId: v } : x)) }))}</Field>
+                <Btn kind="light" h={44} icon={<X size={14} />} title="Remove" onClick={() => set({ schedule: cfg.schedule.filter((_, k) => k !== i) })} />
+              </div>
+            ))}
+            <div><Btn kind="light" h={40} icon={<Plus size={14} />} onClick={() => set({ schedule: [...cfg.schedule, { from: '10:00', to: '13:00', loopId: null }] })}>Add time slot</Btn></div>
+            <Text size={13} color={C.clay}>Outside these slots the default loop plays.</Text>
+            <SwitchRow label="Standby outside store hours" on={cfg.standby.on} onChange={(v) => set({ standby: { ...cfg.standby, on: v } })} />
+            {cfg.standby.on && (
+              <div style={{ display: 'flex', gap: 8 }}>
+                <Field label="Standby from" style={{ width: 140 }}><Input type="time" value={cfg.standby.from} onChange={(e) => set({ standby: { ...cfg.standby, from: e.target.value } })} /></Field>
+                <Field label="Until" style={{ width: 140 }}><Input type="time" value={cfg.standby.to} onChange={(e) => set({ standby: { ...cfg.standby, to: e.target.value } })} /></Field>
+              </div>
+            )}
+          </Section>
+          <Section title="Takeovers · in priority order">
+            {[['portrait', 'Anime portraits', 'Full screen for 14 s'], ['hair', 'Hair-test routine', '22 s, no names'], ['product', 'Product opened on the tablet', `Up to ${cfg.productSeconds} s`], ['videos', 'Customer videos', 'When someone taps Play on TV']].map(([k, l, s]) => (
+              <SwitchRow key={k} label={l} sub={s} on={cfg.takeovers[k]} onChange={(v) => set({ takeovers: { ...cfg.takeovers, [k]: v } })} />
+            ))}
+            <Text size={13} color={C.clay}>A takeover interrupts the loop; the loop then resumes where it was.</Text>
+          </Section>
+          <Section title="Sound & look">
+            <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+              <Data size={10}>Volume</Data>
+              <input type="range" min="0" max="1" step="0.05" value={cfg.volume} onChange={(e) => set({ volume: Number(e.target.value) })} style={{ flex: 1, accentColor: C.ch }} />
+              <Data color={C.ch} size={11}>{`${Math.round(cfg.volume * 100)}%`}</Data>
+            </div>
+            <SwitchRow label="Muted" on={cfg.muted} onChange={(v) => set({ muted: v })} />
+            <SwitchRow label="EDT badge in the corner" on={cfg.badge} onChange={(v) => set({ badge: v })} />
+            <SwitchRow label="Phone-booth QR on the booth screen" on={cfg.boothQr} onChange={(v) => set({ boothQr: v })} />
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <Btn kind="light" h={40} onClick={rotate}>New booth QR</Btn>
+              <a href={`/booth?tv=${d.id}&k=${d.booth_key}`} target="_blank" rel="noreferrer" style={{ ...MONO, fontSize: 11, color: C.clay, textTransform: 'uppercase' }}>Open phone booth link</a>
+            </div>
+          </Section>
+        </>
+      )}
+      {err && <Notice tone="error">{err}</Notice>}
+    </Sheet>
+  );
+}
