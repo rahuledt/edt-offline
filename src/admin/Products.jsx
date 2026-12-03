@@ -1,12 +1,13 @@
 // D08 · Products — synced from edtworld.com (Shopify), with store overrides.
 import React, { useMemo, useState } from 'react';
-import { RefreshCw, Plus, Search, ArrowRight, ArrowRight as ArrowRightIcon, ArrowLeft, Star, X, Upload, RotateCcw } from 'lucide-react';
+import { RefreshCw, Plus, Search, ArrowRight, ArrowRight as ArrowRightIcon, ArrowLeft, Star, X, Upload, RotateCcw, FileText } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient.js';
 import { C, Data, Text, Btn, Chip, Toggle, Tag, Img } from '../ui/kit.jsx';
 import { formatPrice, sized } from '../lib/displayDefaults.js';
 import { PageHead, Field, Input, TextArea, Select, Sheet, Notice, Empty } from './dui.jsx';
 import { adminApi, must, notifyDevices } from './api.js';
 import { uploadImage } from './images.js';
+import { reportFromFile, removeReportFiles } from './reports.js';
 
 const ptitle = (p) => p.title || p.sh_title || 'Untitled';
 const catOf = (p) => (/suki|dryer|hair/i.test(`${ptitle(p)} ${p.handle || ''}`) ? 'beauty' : 'kitchen');
@@ -89,13 +90,17 @@ function ProductSheet({ product: p, videos, onClose, reload }) {
   const [gallery, setGallery] = useState((p.gallery || []).length ? p.gallery : (p.image_url ? [p.image_url, ...shopify.filter((u) => u !== p.image_url)] : shopify));
   const [custom, setCustom] = useState((p.gallery || []).length > 0 || Boolean(p.image_url));
   const edit = (g) => { setGallery(g); setCustom(true); };
+  const [reports, setReports] = useState(Array.isArray(p.reports) ? p.reports : []);
+  const [dropped, setDropped] = useState([]);
   const save = async () => {
     must(await supabase.from('products').update({
       title: f.title.trim() || null, tagline: f.tagline.trim() || null, price: f.price === '' ? null : Number(f.price), image_url: null,
       gallery: custom ? gallery : [],
+      reports: reports.map((r) => ({ ...r, title: (r.title || '').trim() || 'Test report', lab: (r.lab || '').trim(), date: (r.date || '').trim() })),
       description: f.description.trim() || null, bullets: f.bullets.split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 6), sort: Number(f.sort) || 100,
       video_id: f.video_id || null, active: f.active,
     }).eq('id', p.id));
+    for (const r of dropped) await removeReportFiles(r).catch(() => {});
     await reload(['products']); notifyDevices(); onClose();
   };
   const remove = async () => { if (window.confirm('Delete this product?')) { must(await supabase.from('products').delete().eq('id', p.id)); await reload(['products']); notifyDevices(); onClose(); } };
@@ -114,6 +119,7 @@ function ProductSheet({ product: p, videos, onClose, reload }) {
         </div>
         <Field label="Key points" hint="One per line, 3–4 lines. Shown as numbered points on the tablet."><TextArea value={f.bullets} onChange={set('bullets')} rows={4} /></Field>
         <Field label="Description" hint="Leave empty to use the website’s"><TextArea value={f.description} onChange={set('description')} rows={5} placeholder={(p.sh_description || '').slice(0, 200)} /></Field>
+        <Reports reports={reports} productId={p.id} onChange={setReports} onDrop={(r) => setDropped((d) => [...d, r])} />
         <Field label="Hero video on the TV" hint={`${tagged.length} videos are tagged with this product (Video library).`}>
           <Select value={f.video_id} onChange={set('video_id')}><option value="">First landscape tagged video</option>{tagged.map((v) => <option key={v.id} value={v.id}>{v.name || v.credit}</option>)}</Select>
         </Field>
@@ -191,3 +197,52 @@ function Gallery({ gallery, shopify, custom, productId, onChange, onReset, previ
     </div>
   );
 }
+
+// Test reports: lab certificates customers can read on the tablet.
+function Reports({ reports, productId, onChange, onDrop }) {
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  const add = async (files) => {
+    setErr('');
+    const out = [];
+    for (const f of [...files]) {
+      try { setBusy(`${f.name} · starting…`); out.push(await reportFromFile(f, productId, (t) => setBusy(`${f.name} · ${t}`))); } catch (e) { setErr(e.message); }
+    }
+    setBusy(''); if (out.length) onChange([...reports, ...out]);
+  };
+  const upd = (i, k, v) => onChange(reports.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  const move = (i, d) => { const n = [...reports]; const j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; onChange(n); };
+  const drop = (i) => { if (!window.confirm(`Remove “${reports[i].title}”?`)) return; onDrop(reports[i]); onChange(reports.filter((_, j) => j !== i)); };
+  return (
+    <Field label={`Test reports · ${reports.length}`} hint="Lab tests and certificates (PDF or photos). Customers open them on the tablet under Reports. Up to 20 pages per PDF.">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {reports.map((r, i) => (
+          <div key={r.id} style={{ display: 'flex', gap: 12, padding: 10, border: `1px solid ${C.line}`, alignItems: 'flex-start' }}>
+            <a href={r.pdf || r.pages?.[0]} target="_blank" rel="noreferrer" style={{ width: 64, height: 84, flex: 'none', background: C.star, position: 'relative', display: 'block' }}>
+              <Img src={r.pages?.[0]} fit="cover" style={{ position: 'absolute', inset: 0 }} />
+            </a>
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <Input value={r.title} onChange={(e) => upd(i, 'title', e.target.value)} placeholder="e.g. PFAS-free test" />
+              <div style={{ display: 'flex', gap: 6 }}>
+                <Input value={r.lab || ''} onChange={(e) => upd(i, 'lab', e.target.value)} placeholder="Lab (e.g. SGS)" style={{ flex: 1 }} />
+                <Input value={r.date || ''} onChange={(e) => upd(i, 'date', e.target.value)} placeholder="Date (e.g. Mar 2026)" style={{ width: 150 }} />
+              </div>
+              <Data size={10}>{`${(r.pages || []).length} page${(r.pages || []).length === 1 ? '' : 's'}${r.totalPages > (r.pages || []).length ? ` shown of ${r.totalPages}` : ''}${r.pdf ? ' · PDF' : ''}`}</Data>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <button type="button" onClick={() => move(i, -1)} disabled={!i} style={iconBtn} title="Move up"><ArrowLeft size={14} style={{ transform: 'rotate(90deg)' }} /></button>
+              <button type="button" onClick={() => move(i, 1)} disabled={i === reports.length - 1} style={iconBtn} title="Move down"><ArrowLeft size={14} style={{ transform: 'rotate(-90deg)' }} /></button>
+              <button type="button" onClick={() => drop(i)} style={iconBtn} title="Remove"><X size={14} /></button>
+            </div>
+          </div>
+        ))}
+        <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, height: 48, border: `1px dashed ${C.dune}`, cursor: busy ? 'wait' : 'pointer', color: C.ch }}>
+          <FileText size={16} /><Data color={C.ch} size={11}>{busy || 'Add test report (PDF or photo)'}</Data>
+          <input type="file" accept="application/pdf,image/*" multiple disabled={Boolean(busy)} style={{ display: 'none' }} onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
+        </label>
+        {err && <Text size={13} color={C.or}>{err}</Text>}
+      </div>
+    </Field>
+  );
+}
+const iconBtn = { width: 28, height: 28, display: 'grid', placeItems: 'center', background: C.wh, border: `1px solid ${C.line}`, cursor: 'pointer', padding: 0 };

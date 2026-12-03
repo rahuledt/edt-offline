@@ -1,7 +1,7 @@
 // Tablet · products, product detail, product videos, watch feed (T03–T06).
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Clapperboard, Globe, Monitor, Pause, Play, Volume2, VolumeX } from 'lucide-react';
-import { C, MONO, Eyebrow, Data, Display, Text, Bar, Tag, Btn, Chip, Img } from '../../ui/kit.jsx';
+import { ChevronDown, ChevronUp, Clapperboard, FileText, Globe, Monitor, X, Pause, Play, Volume2, VolumeX } from 'lucide-react';
+import { C, MONO, Eyebrow, Data, Display, Text, Bar, Tag, Btn, Chip, Img, QR } from '../../ui/kit.jsx';
 import { formatPrice, sized } from '../../lib/displayDefaults.js';
 import { Clip, Thumb, fmtDuration, creditOf } from '../media.jsx';
 import { TopBar, Back } from './chrome.jsx';
@@ -56,6 +56,8 @@ export function ProductGrid({ products, library, tv, go, openProduct, category }
 export function ProductDetail({ product: p, library, tv, go, clearTv, config, showWeb }) {
   const [img, setImg] = useState(p.images[0] || p.image);
   const [tab, setTab] = useState('overview');
+  const [report, setReport] = useState(null);
+  const reports = p.reports || [];
   const vids = p.videoIds.map((id) => library.find((v) => v.id === id)).filter(Boolean);
   const pts = points(p);
   const compare = p.compareAt && p.compareAt > p.price ? formatPrice(p.compareAt) : null;
@@ -83,7 +85,7 @@ export function ProductDetail({ product: p, library, tv, go, clearTv, config, sh
           <Data size={11}>Incl. taxes</Data>
         </div>
         <div style={{ display: 'flex', borderBottom: `1px solid ${C.line}` }}>
-          {[['overview', 'Overview'], ['videos', `Videos · ${vids.length}`], ['details', 'Details']].map(([id, l]) => (
+          {[['overview', 'Overview'], ['videos', `Videos · ${vids.length}`], reports.length > 0 && ['reports', `Test reports · ${reports.length}`], ['details', 'Details']].filter(Boolean).map(([id, l]) => (
             <button key={id} type="button" onClick={() => setTab(id)} style={{ ...MONO, padding: '10px 0 12px', marginRight: 24, background: 'transparent', border: 0, borderBottom: `2px solid ${tab === id ? C.ch : 'transparent'}`, color: tab === id ? C.ch : C.clay, fontWeight: 500, fontSize: 13, textTransform: 'uppercase', cursor: 'pointer' }}>{l}</button>
           ))}
         </div>
@@ -101,6 +103,20 @@ export function ProductDetail({ product: p, library, tv, go, clearTv, config, sh
               ))}
             </div>
           ) : <Text color={C.clay}>No customer videos for this product yet.</Text>)}
+          {tab === 'reports' && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', gap: 12 }}>
+              {reports.map((r) => (
+                <button key={r.id} type="button" onClick={() => setReport(r)} className="edt-press" style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 0, border: 0, background: 'transparent', textAlign: 'left', cursor: 'pointer' }}>
+                  <div style={{ position: 'relative', aspectRatio: '3/4', background: C.star, border: `1px solid ${C.line}`, overflow: 'hidden' }}>
+                    <Img src={r.pages[0]} fit="cover" style={{ position: 'absolute', inset: 0, objectPosition: 'top' }} />
+                    <span style={{ position: 'absolute', left: 8, top: 8, display: 'flex', alignItems: 'center', gap: 5, background: C.ch, color: C.wh, padding: '4px 7px' }}><FileText size={12} /><Data color={C.wh} size={9}>{`${r.pages.length} pg`}</Data></span>
+                  </div>
+                  <Text size={14} lh={1.3}>{r.title}</Text>
+                  {(r.lab || r.date) && <Data size={10}>{[r.lab, r.date].filter(Boolean).join(' · ')}</Data>}
+                </button>
+              ))}
+            </div>
+          )}
           {tab === 'details' && <Text size={15} color={C.clay} lh={1.6} style={{ whiteSpace: 'pre-line' }}>{p.description || 'Details coming soon.'}</Text>}
         </div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
@@ -109,9 +125,50 @@ export function ProductDetail({ product: p, library, tv, go, clearTv, config, sh
           {tv && config.sendToTv && <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 56, padding: '0 16px', background: C.star }}><Monitor size={18} /><Data color={C.ch} size={11}>{`Now on ${tv.name}`}</Data></div>}
         </div>
       </div>
+      {report && <ReportViewer report={report} product={p} onClose={() => setReport(null)} />}
     </div>
   );
 }
+// Full-screen reader for a test report: pages scroll down; tap a page to zoom.
+function ReportViewer({ report: r, product: p, onClose }) {
+  const [zoom, setZoom] = useState(false);
+  const [page, setPage] = useState(1);
+  const box = useRef(null);
+  const onScroll = () => {
+    const el = box.current; if (!el) return;
+    const kids = [...el.querySelectorAll('[data-page]')];
+    const mid = el.scrollTop + el.clientHeight / 3;
+    const k = kids.findIndex((c) => c.offsetTop + c.offsetHeight > mid);
+    setPage(k < 0 ? kids.length : k + 1);
+  };
+  return (
+    <div className="edt-in" style={{ position: 'absolute', inset: 0, zIndex: 40, background: '#2A2A27', display: 'flex', flexDirection: 'column' }}>
+      <div style={{ height: 72, flex: 'none', background: C.ch, display: 'flex', alignItems: 'center', gap: 18, padding: '0 16px 0 24px' }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <Text size={18} color={C.wh} lh={1.2} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.title}</Text>
+          <Data color={C.dune} size={10}>{[shortName(p), r.lab, r.date, `Page ${page} of ${r.pages.length}`].filter(Boolean).join(' · ')}</Data>
+        </div>
+        <Data color={C.dune} size={10}>{zoom ? 'Tap the page to zoom out' : 'Tap a page to zoom'}</Data>
+        <button type="button" onClick={onClose} className="edt-press" style={{ height: 48, display: 'flex', alignItems: 'center', gap: 8, padding: '0 18px', background: C.wh, border: 0, cursor: 'pointer' }}><X size={18} /><Data color={C.ch} size={11}>Close</Data></button>
+      </div>
+      <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+        <div ref={box} onScroll={onScroll} className="edt-scroll" style={{ flex: 1, overflow: 'auto', padding: 24, display: 'flex', flexDirection: 'column', alignItems: zoom ? 'flex-start' : 'center', gap: 16 }}>
+          {r.pages.map((u, k) => (
+            <img key={u} data-page={k + 1} src={u} alt={`Page ${k + 1}`} onClick={() => setZoom((z) => !z)} loading={k > 1 ? 'lazy' : 'eager'}
+              style={{ width: zoom ? 1600 : 'min(820px, 100%)', maxWidth: 'none', height: 'auto', background: C.wh, boxShadow: '0 2px 12px rgba(0,0,0,.35)', cursor: zoom ? 'zoom-out' : 'zoom-in', flex: 'none' }} />
+          ))}
+        </div>
+        {r.pdf && (
+          <div style={{ width: 220, flex: 'none', background: C.ch, padding: 20, display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'center' }}>
+            <QR url={r.pdf} size={180} />
+            <Data color={C.dune} size={10} style={{ textAlign: 'center' }}>Scan to get the PDF on your phone</Data>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 const accentFor = (p) => (p.category === 'beauty' ? C.clay : C.or);
 
 // ---------- product videos (T05) ----------

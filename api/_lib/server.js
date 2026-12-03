@@ -117,6 +117,8 @@ export function effectiveProduct(p, mediaById, videoIdsByProduct) {
     bullets: Array.isArray(p.bullets) ? p.bullets.filter(Boolean) : [],
     video: video ? { id: video.id, url: video.url, name: video.name } : null,
     videoIds: videoIdsByProduct.get(p.id) || [],
+    reports: (Array.isArray(p.reports) ? p.reports : []).filter((r) => r && Array.isArray(r.pages) && r.pages.length)
+      .map((r) => ({ id: r.id, title: r.title || 'Test report', lab: r.lab || '', date: r.date || '', pages: r.pages.slice(0, 20), pdf: r.pdf || null })),
     sort: p.sort,
   };
 }

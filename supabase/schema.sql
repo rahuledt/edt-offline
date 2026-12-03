@@ -336,3 +336,6 @@ language sql stable set search_path = public as $$
       || '|' || coalesce((select updated_at::text from public.app_settings where id = 1), '-');
 $$;
 revoke execute on function public.content_rev() from anon, authenticated, public;
+
+-- v3.1 · test reports per product: [{id,title,lab,date,pdf,pages[]}]
+alter table public.products add column if not exists reports jsonb not null default '[]';
