@@ -15,6 +15,7 @@ import Booth from './Booth.jsx';
 import StaffPanel from './Staff.jsx';
 import Attendance from './Attendance.jsx';
 import { TopBar } from './chrome.jsx';
+import { openWeb } from '../openWeb.js';
 import { resolveAppearance } from '../../lib/appearance.js';
 
 export default function TabletScreen({ bundle, reportStatus, setBusy, api, staffOpen, closeStaff, openStaff, refresh }) {
@@ -26,7 +27,10 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
   const m = config.modules;
   const look = bundle.appearance || resolveAppearance({}, {}, store?.name);
 
-  const [route, setRoute] = useState({ view: 'attract' });
+  const startView = config.startScreen && config.startScreen !== 'menu' && m[config.startScreen] ? config.startScreen : 'home';
+  const restView = config.welcome === false ? startView : 'attract';
+  const [route, setRoute] = useState(() => ({ view: restView, rest: true }));
+  const [webOpen, setWebOpen] = useState(false); // website page shown over the app
   const [toast, setToast] = useState('');
   const [busyFlow, setBusyFlow] = useState(false); // hair analysis / portrait painting
   const [team, setTeam] = useState(false); // promoter check-in screen
@@ -61,13 +65,23 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
     const touch = () => { lastTouch.current = Date.now(); };
     window.addEventListener('pointerdown', touch, true);
     const t = setInterval(() => {
-      if (busyFlow || staffOpen || team) { lastTouch.current = Date.now(); return; }
-      if (route.view !== 'attract' && Date.now() - lastTouch.current > config.idleSeconds * 1000) {
-        clearTv(); setRoute({ view: 'attract' });
+      if (busyFlow || staffOpen || team || webOpen) { lastTouch.current = Date.now(); return; }
+      if (!route.rest && Date.now() - lastTouch.current > config.idleSeconds * 1000) {
+        clearTv(); setRoute({ view: restView, rest: true });
       }
     }, 2000);
     return () => { window.removeEventListener('pointerdown', touch, true); clearInterval(t); };
-  }, [route.view, config.idleSeconds, busyFlow, staffOpen, team, clearTv]);
+  }, [route.rest, restView, config.idleSeconds, busyFlow, staffOpen, team, webOpen, clearTv]);
+
+  // Welcome screen switched off (or on) from the dashboard while the tablet sits idle.
+  useEffect(() => { setRoute((r) => (r.rest || r.view === 'attract' ? { view: restView, rest: true } : r)); }, [restView]);
+
+  const showWeb = useCallback((p) => {
+    if (!p?.handle) return;
+    const shop = bundle.shopUrl || 'https://edtworld.com';
+    setWebOpen(true);
+    openWeb(`${shop}/products/${p.handle}`, p.title, config.idleSeconds, () => { setWebOpen(false); lastTouch.current = Date.now(); });
+  }, [bundle.shopUrl, config.idleSeconds]);
 
   useEffect(() => {
     reportStatus({ view: route.view, product: route.product?.title || null, linkedTv: tv?.name || null });
@@ -95,11 +109,11 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
     else if (e.clientX > window.innerWidth - 160 && e.clientY < 80) holdT.current = setTimeout(openStaff, 3000);
   };
   const holdUp = () => clearTimeout(holdT.current);
-  const ctx = { products, library, productById, tv, go, openProduct, showOnTv, clearTv, playOnTv, say, config, store, look };
+  const ctx = { showWeb, products, library, productById, tv, go, openProduct, showOnTv, clearTv, playOnTv, say, config, store, look };
 
   let body;
   switch (route.view) {
-    case 'attract': body = <Attract videos={attract.videos} productById={productById} featured={featured} look={look} onTouch={() => go(config.startScreen && config.startScreen !== 'menu' && m[config.startScreen] ? config.startScreen : 'home')} />; break;
+    case 'attract': body = <Attract videos={attract.videos} productById={productById} featured={featured} look={look} onTouch={() => go(startView)} />; break;
     case 'products': body = <ProductGrid {...ctx} category={route.category || 'all'} />; break;
     case 'product': body = <ProductDetail {...ctx} product={route.product} tab={route.tab} />; break;
     case 'videos': body = <ProductVideos {...ctx} product={route.product} start={route.video} />; break;

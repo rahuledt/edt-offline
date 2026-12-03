@@ -192,7 +192,8 @@ function DeviceSheet({ device: d, data, reload, onClose, cmd }) {
             ))}
           </Section>
           <Section title="Home screen">
-            <Field label="A touch on the attract loop opens" hint="Pick one module to make this a dedicated tablet (e.g. a SUKI hair-test station). Visitors can still go back to the menu.">
+            <SwitchRow label="Welcome screen" sub={cfg.welcome === false ? 'Off — the tablet opens straight on the screen below, and goes back to it when idle' : 'Wallpaper and video loop first; a touch opens the screen below'} on={cfg.welcome !== false} onChange={(v) => set({ welcome: v })} />
+            <Field label={cfg.welcome === false ? 'The tablet opens on' : 'A touch on the welcome screen opens'} hint="Pick one module to make this a dedicated tablet (e.g. a SUKI hair-test station). Visitors can still go back to the menu.">
               <Select value={cfg.startScreen || 'menu'} onChange={(e) => set({ startScreen: e.target.value })}>
                 <option value="menu">The menu (all modules)</option>
                 {[['products', 'Products'], ['watch', 'Watch'], ['hair', 'SUKI hair test'], ['booth', 'Anime portrait']].filter(([k]) => cfg.modules[k]).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
@@ -205,7 +206,7 @@ function DeviceSheet({ device: d, data, reload, onClose, cmd }) {
             <Field label="Linked TV"><Select value={linked} onChange={(e) => setLinked(e.target.value)}><option value="">No TV</option>{tvs.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></Field>
             <SwitchRow label="Opening a product plays it on the TV" on={cfg.sendToTv} onChange={(v) => set({ sendToTv: v })} />
             <SwitchRow label="Show hair-test routines on the TV" sub="Routine only — never names or photos" on={cfg.hairOnTv} onChange={(v) => set({ hairOnTv: v })} />
-            <Field label="Back to the attract loop after"><Select value={cfg.idleSeconds} onChange={(e) => set({ idleSeconds: Number(e.target.value) })}>{[30, 60, 90, 120, 180].map((s) => <option key={s} value={s}>{`${s} s without a touch`}</option>)}</Select></Field>
+            <Field label={cfg.welcome === false ? 'Back to the start screen after' : 'Back to the welcome screen after'}><Select value={cfg.idleSeconds} onChange={(e) => set({ idleSeconds: Number(e.target.value) })}>{[30, 60, 90, 120, 180].map((s) => <option key={s} value={s}>{`${s} s without a touch`}</option>)}</Select></Field>
           </Section>
           <Section title="Products on this tablet">
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>

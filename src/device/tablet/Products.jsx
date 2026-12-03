@@ -1,10 +1,11 @@
 // Tablet · products, product detail, product videos, watch feed (T03–T06).
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Clapperboard, Monitor, Pause, Play, Volume2, VolumeX } from 'lucide-react';
+import { ChevronDown, ChevronUp, Clapperboard, Globe, Monitor, Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import { C, MONO, Eyebrow, Data, Display, Text, Bar, Tag, Btn, Chip, Img } from '../../ui/kit.jsx';
 import { formatPrice, sized } from '../../lib/displayDefaults.js';
 import { Clip, Thumb, fmtDuration, creditOf } from '../media.jsx';
 import { TopBar, Back } from './chrome.jsx';
+import { canOpenWeb } from '../openWeb.js';
 
 const shortName = (p) => p.title.replace(/\s+[-–|].*$/, '');
 const points = (p) => {
@@ -52,7 +53,7 @@ export function ProductGrid({ products, library, tv, go, openProduct, category }
 }
 
 // ---------- detail (T04) ----------
-export function ProductDetail({ product: p, library, tv, go, clearTv, config }) {
+export function ProductDetail({ product: p, library, tv, go, clearTv, config, showWeb }) {
   const [img, setImg] = useState(p.images[0] || p.image);
   const [tab, setTab] = useState('overview');
   const vids = p.videoIds.map((id) => library.find((v) => v.id === id)).filter(Boolean);
@@ -104,6 +105,7 @@ export function ProductDetail({ product: p, library, tv, go, clearTv, config }) 
         </div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           {vids.length > 0 && <Btn kind="dark" h={56} style={{ flex: 1 }} icon={<Clapperboard size={18} />} onClick={() => go('videos', { product: p })}>Watch customer videos</Btn>}
+          {p.handle && showWeb && canOpenWeb() && <Btn kind={vids.length ? 'light' : 'dark'} h={56} style={{ flex: vids.length ? 'none' : 1 }} icon={<Globe size={18} />} onClick={() => showWeb(p)}>See on website</Btn>}
           {tv && config.sendToTv && <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 56, padding: '0 16px', background: C.star }}><Monitor size={18} /><Data color={C.ch} size={11}>{`Now on ${tv.name}`}</Data></div>}
         </div>
       </div>

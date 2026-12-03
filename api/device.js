@@ -58,6 +58,7 @@ async function bundle(req, d) {
   const appearance = resolveAppearance(settings.data?.appearance, store.data?.appearance, store.data?.name, d.config?.look);
 
   const base = {
+    shopUrl: (process.env.SHOPIFY_STORE_URL || 'https://edtworld.com').replace(/\/+$/, ''),
     rev: `${d.config_rev}|${rev}`,
     channel: channelFor(d),
     device: {

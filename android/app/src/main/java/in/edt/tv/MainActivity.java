@@ -33,6 +33,11 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.ViewGroup;
+import android.net.Uri;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -61,6 +66,13 @@ public class MainActivity extends Activity {
     private long okDownAt = 0;
     private boolean pageFailed = false;
     private PermissionRequest pendingPermission;
+    // In-app website viewer (product pages on edtworld.com), drawn over the app.
+    private FrameLayout root;
+    private LinearLayout pageBox;
+    private WebView page;
+    private String pageRoot = "";
+    private long lastTouch = 0;
+    private long pageIdleMs = 90000;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -128,7 +140,9 @@ public class MainActivity extends Activity {
             }
         });
 
-        setContentView(web);
+        root = new FrameLayout(this);
+        root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(root);
         hideSystemUi();
     }
 
@@ -236,10 +250,120 @@ public class MainActivity extends Activity {
         @JavascriptInterface public boolean isKiosk() { return inKiosk(); }
         @JavascriptInterface public int appVersionCode() { return BuildConfig.VERSION_CODE; }
         @JavascriptInterface public boolean isDeviceOwner() { return isOwner(); }
+        /** Opens a page of our online store over the app (only that site; other links are blocked). */
+        @JavascriptInterface public void openWeb(String url, String title, int idleSeconds) {
+            runOnUiThread(() -> showPage(url, title, idleSeconds));
+        }
+        @JavascriptInterface public void closeWeb() { runOnUiThread(MainActivity.this::closePage); }
         /** Downloads the newest app build from our site and asks Android to install it. */
         @JavascriptInterface public void installUpdate(String url) {
             runOnUiThread(() -> { if (inKiosk() && !isOwner()) exitKiosk(); Updater.install(MainActivity.this, url, isOwner()); });
         }
+    }
+
+    // ---------------- in-app website viewer ----------------
+    private static String rootOf(String host) {
+        if (host == null) return "";
+        String[] p = host.toLowerCase().split("\\.");
+        return p.length >= 2 ? p[p.length - 2] + "." + p[p.length - 1] : host.toLowerCase();
+    }
+
+    private boolean pageAllowed(Uri u) {
+        if (u == null || u.getHost() == null) return false;
+        String s = u.getScheme();
+        if (!"https".equals(s) && !"http".equals(s)) return false;
+        String h = u.getHost().toLowerCase();
+        return h.equals(pageRoot) || h.endsWith("." + pageRoot);
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private void showPage(String url, String title, int idleSeconds) {
+        Uri u = Uri.parse(url);
+        String r = rootOf(u.getHost());
+        if (r.isEmpty() || !("https".equals(u.getScheme()))) return;
+        if (pageBox != null) closePage();
+        pageRoot = r;
+        pageIdleMs = Math.max(30, idleSeconds) * 1000L;
+        lastTouch = System.currentTimeMillis();
+        float dp = getResources().getDisplayMetrics().density;
+
+        pageBox = new LinearLayout(this);
+        pageBox.setOrientation(LinearLayout.VERTICAL);
+        pageBox.setBackgroundColor(Color.WHITE);
+        pageBox.setClickable(true);
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackgroundColor(Color.parseColor("#131313"));
+        bar.setPadding((int) (12 * dp), 0, (int) (24 * dp), 0);
+        TextView back = new TextView(this);
+        back.setText("\u2190  BACK TO EDT");
+        back.setTextColor(Color.WHITE);
+        back.setTextSize(15);
+        back.setLetterSpacing(0.06f);
+        back.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+        back.setPadding((int) (16 * dp), 0, (int) (16 * dp), 0);
+        back.setGravity(Gravity.CENTER_VERTICAL);
+        back.setOnClickListener(v -> closePage());
+        bar.addView(back, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        TextView name = new TextView(this);
+        name.setText(title == null || title.isEmpty() ? pageRoot : title);
+        name.setTextColor(Color.parseColor("#B5AEA6"));
+        name.setTextSize(14);
+        name.setSingleLine(true);
+        name.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        bar.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        pageBox.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (64 * dp)));
+
+        page = new WebView(this);
+        WebSettings s = page.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setSupportMultipleWindows(false); // links that open a new tab stay here
+        s.setMediaPlaybackRequiresUserGesture(true);
+        page.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
+                if (pageAllowed(req.getUrl())) return false;
+                Toast.makeText(MainActivity.this, "Only " + pageRoot + " opens here", Toast.LENGTH_SHORT).show();
+                return true;
+            }
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                closePage();
+                return true;
+            }
+        });
+        pageBox.addView(page, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        root.addView(pageBox, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        page.loadUrl(url);
+        handler.postDelayed(pageIdleCheck, 5000);
+    }
+
+    private final Runnable pageIdleCheck = new Runnable() {
+        @Override public void run() {
+            if (pageBox == null) return;
+            if (System.currentTimeMillis() - lastTouch > pageIdleMs) closePage();
+            else handler.postDelayed(this, 5000);
+        }
+    };
+
+    private void closePage() {
+        handler.removeCallbacks(pageIdleCheck);
+        if (pageBox == null) return;
+        root.removeView(pageBox);
+        try { page.stopLoading(); page.destroy(); } catch (Exception ignored) { }
+        page = null;
+        pageBox = null;
+        web.evaluateJavascript("window.__edtWebClosed && window.__edtWebClosed()", null);
+        hideSystemUi();
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        lastTouch = System.currentTimeMillis();
+        return super.dispatchTouchEvent(ev);
     }
 
     private void hideSystemUi() {
@@ -272,6 +396,10 @@ public class MainActivity extends Activity {
                 openStaffFromKey();
                 return true;
             }
+        }
+        if (code == KeyEvent.KEYCODE_BACK && pageBox != null) {
+            if (e.getAction() == KeyEvent.ACTION_UP) { if (page != null && page.canGoBack()) page.goBack(); else closePage(); }
+            return true;
         }
         if (code == KeyEvent.KEYCODE_BACK) {
             if (e.getAction() == KeyEvent.ACTION_UP && !inKiosk()) {
