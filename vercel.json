@@ -29,6 +29,10 @@
     {
       "source": "/routine",
       "destination": "/index.html"
+    },
+    {
+      "source": "/go",
+      "destination": "/index.html"
     }
   ],
   "headers": [

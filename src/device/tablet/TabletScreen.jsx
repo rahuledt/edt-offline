@@ -16,11 +16,17 @@ import StaffPanel from './Staff.jsx';
 import Attendance from './Attendance.jsx';
 import { TopBar } from './chrome.jsx';
 import { openWeb } from '../openWeb.js';
+import { track, flush } from '../track.js';
+import { useLiveOffers, applyOffers, bannerOf, codeOfferFor } from '../../lib/offers.js';
+import Compare from './Compare.jsx';
+import SendToPhone from './SendToPhone.jsx';
 import { resolveAppearance } from '../../lib/appearance.js';
 
 export default function TabletScreen({ bundle, reportStatus, setBusy, api, staffOpen, closeStaff, openStaff, refresh }) {
   const config = withTabletDefaults(bundle.config);
-  const products = bundle.products || [];
+  const live = useLiveOffers(bundle.offers);
+  const products = useMemo(() => applyOffers(bundle.products || [], live), [bundle.products, live]);
+  const banner = bannerOf(live);
   const library = bundle.library || [];
   const tv = bundle.linkedTv;
   const store = bundle.device?.store;
@@ -89,7 +95,7 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
   const showWeb = useCallback((p) => {
     if (!p?.handle) return;
     const shop = bundle.shopUrl || 'https://edtworld.com';
-    setWebOpen(true);
+    setWebOpen(true); track('web', { productId: p.id });
     openWeb(`${shop}/products/${p.handle}`, p.title, config.idleSeconds, () => { setWebOpen(false); lastTouch.current = Date.now(); });
   }, [bundle.shopUrl, config.idleSeconds]);
 
@@ -106,8 +112,23 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
     syncCache([...attract.videos.slice(0, 12).map((v) => v.url), ...products.map((p) => sized(p.image, 720))].filter(Boolean));
   }, [attract.videos, products]);
 
-  const productById = useMemo(() => new Map((bundle.allProducts || products).map((p) => [p.id, p])), [bundle.allProducts, products]);
-  const openProduct = (p) => { showOnTv(p); go('product', { product: p }); };
+  const productById = useMemo(() => new Map(applyOffers(bundle.allProducts || bundle.products || [], live).map((p) => [p.id, p])), [bundle.allProducts, bundle.products, live]);
+  const openProduct = (p) => { showOnTv(p); track('product', { productId: p.id }); go('product', { product: productById.get(p.id) || p }); };
+
+  // Insights: a visit starts with the first touch after the welcome/start
+  // screen and ends when the tablet goes back to it.
+  const visitStart = useRef(null);
+  useEffect(() => {
+    if (!route.rest && !visitStart.current) visitStart.current = Date.now();
+    if (route.rest && visitStart.current) {
+      const secs = Math.round((Date.now() - visitStart.current) / 1000 - config.idleSeconds);
+      visitStart.current = null;
+      if (secs > 2) { track('session', { value: secs }); flush(); }
+    }
+  }, [route.rest, config.idleSeconds]);
+
+  const [phoneFor, setPhoneFor] = useState(null); // product for "send to my phone"
+  const sendToPhone = (p) => { track('send_phone', { productId: p.id }); setPhoneFor(p); };
   const featured = featureActive(config.feature) ? productById.get(config.feature.productId) : null;
 
   // Hidden team check-in: long-press the EDT logo (top-left) for 2 s.
@@ -119,11 +140,12 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
     else if (e.clientX > window.innerWidth - 160 && e.clientY < 80) holdT.current = setTimeout(openStaff, 3000);
   };
   const holdUp = () => clearTimeout(holdT.current);
-  const ctx = { showWeb, products, library, productById, tv, go, openProduct, showOnTv, clearTv, playOnTv, say, config, store, look };
+  const ctx = { showWeb, sendToPhone, live, banner, products, library, productById, tv, go, openProduct, showOnTv, clearTv, playOnTv, say, config, store, look };
 
   let body;
   switch (route.view) {
-    case 'attract': body = <Attract videos={attract.videos} productById={productById} featured={featured} look={look} onTouch={() => go(startView)} />; break;
+    case 'attract': body = <Attract videos={attract.videos} productById={productById} featured={featured} look={look} banner={banner} onTouch={() => go(startView)} />; break;
+    case 'compare': body = <Compare {...ctx} product={route.product} picks={route.picks} />; break;
     case 'products': body = <ProductGrid {...ctx} category={route.category || 'all'} />; break;
     case 'product': body = <ProductDetail {...ctx} product={route.product} tab={route.tab} />; break;
     case 'videos': body = <ProductVideos {...ctx} product={route.product} start={route.video} />; break;
@@ -137,6 +159,7 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
     <div onPointerDownCapture={holdDown} onPointerUpCapture={holdUp} onPointerCancelCapture={holdUp} style={{ position: 'absolute', inset: 0, background: C.wh, color: C.ch, overflow: 'hidden' }}>
       <KitStyle />
       <div key={route.view + (route.product?.id || '')} className="edt-fade" style={{ position: 'absolute', inset: 0 }}>{body}</div>
+      {phoneFor && <SendToPhone product={phoneFor} offer={codeOfferFor(phoneFor, live)} api={api} store={store} onClose={() => setPhoneFor(null)} />}
       {team && <Attendance api={api} onClose={() => setTeam(false)} />}
       {staffOpen && <StaffPanel bundle={bundle} api={api} onClose={closeStaff} refresh={refresh} say={say} />}
       {toast && (
@@ -147,7 +170,7 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
 }
 
 // ---------- attract loop (T01) ----------
-export function Attract({ videos, productById, featured, look, onTouch }) {
+export function Attract({ videos, productById, featured, look, onTouch, banner }) {
   const [i, setI] = useState(0);
   const n = videos.length;
   const trio = n ? [0, 1, 2].map((k) => videos[(i + k) % n]) : [];
@@ -177,7 +200,7 @@ export function Attract({ videos, productById, featured, look, onTouch }) {
       <div style={{ position: 'absolute', top: 32, right: 32, height: 110 }}><Badge height={110} /></div>
       <div style={{ position: 'absolute', left: 32, right: 32, bottom: 36, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 680 }}>
-          {tags.length > 0 && <div style={{ display: 'flex', gap: 8 }}>{tags.map((p) => <Tag key={p.id} cat={p.category}>{p.title.split(' ')[0]}</Tag>)}</div>}
+          {banner ? <OfferBanner offer={banner} dark /> : tags.length > 0 && <div style={{ display: 'flex', gap: 8 }}>{tags.map((p) => <Tag key={p.id} cat={p.category}>{p.title.split(' ')[0]}</Tag>)}</div>}
           <Display size={56} color={C.wh} style={{ whiteSpace: 'pre-line' }}>{headline}</Display>
           {center?.credit && <Data color={C.dune} size={12}>{center.credit}</Data>}
         </div>
@@ -195,7 +218,7 @@ export function Attract({ videos, productById, featured, look, onTouch }) {
 }
 
 // ---------- home (T02) ----------
-export function Home({ modules, go, tv, products, library, store, featured, look }) {
+export function Home({ modules, go, tv, products, library, store, featured, look, banner }) {
   const items = [
     modules.products && { id: 'products', title: 'Products', sub: `${products.length} on display · prices, details, videos`, icon: LayoutGrid },
     modules.watch && { id: 'watch', title: 'Watch', sub: `${library.length} videos from people who own them`, icon: Clapperboard },
@@ -208,7 +231,7 @@ export function Home({ modules, go, tv, products, library, store, featured, look
       <TopBar tv={tv} />
       <div style={{ position: 'absolute', left: 32, top: 100, bottom: 32, width: 'calc(52% - 48px)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
         <div className="edt-in" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          {look.texts.homeEyebrow && <Eyebrow>{look.texts.homeEyebrow}</Eyebrow>}
+          {banner ? <OfferBanner offer={banner} /> : look.texts.homeEyebrow && <Eyebrow>{look.texts.homeEyebrow}</Eyebrow>}
           <Display size={60} style={{ whiteSpace: 'pre-line' }}>{look.texts.homeHeadline}</Display>
         </div>
         <div style={{ borderBottom: `1px solid ${C.line}` }}>
@@ -233,6 +256,17 @@ export function Home({ modules, go, tv, products, library, store, featured, look
         <Img src={hero} pos="35% center" style={{ position: 'absolute', inset: 0 }} fit={featured ? 'contain' : 'cover'} />
         {featured && <div style={{ position: 'absolute', left: 24, bottom: 24, display: 'flex', gap: 10, alignItems: 'center' }}><Bar h={30}>Featured today</Bar><Tag cat={featured.category}>{featured.title.split(' ')[0]}</Tag></div>}
       </div>
+    </div>
+  );
+}
+
+// Store offer banner (Offers page → Banner), on the welcome and home screens.
+export function OfferBanner({ offer, dark }) {
+  const till = offer.endsAt ? new Date(offer.endsAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : null;
+  return (
+    <div style={{ display: 'flex', alignItems: 'stretch', alignSelf: 'flex-start', maxWidth: 640 }}>
+      <Bar h={36} style={{ flex: 'none' }}>{offer.title || 'Store offer'}</Bar>
+      {(offer.text || till) && <div style={{ display: 'flex', alignItems: 'center', padding: '0 12px', background: dark ? 'rgba(255,255,255,.12)' : C.star }}><Data color={dark ? C.wh : C.ch} size={11}>{[offer.text, till && `till ${till}`].filter(Boolean).join(' · ')}</Data></div>}
     </div>
   );
 }

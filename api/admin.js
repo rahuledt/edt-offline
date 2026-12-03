@@ -6,8 +6,9 @@
 //   command        { deviceId, cmd: { type, ... } }   → identify / reload / showProduct / …
 //   rotateBoothKey { deviceId }                       → old phone-booth QR stops working
 //   deleteDevice   { deviceId }                       → device forgets itself and shows a new code
-//   shopifySync    {}                                  → pull products from the Shopify store
-import { db, handler, must, check, normalizeCode, broadcast, toDevice, randomKey, HttpError, staffEmail, pinHash } from './_lib/server.js';
+//   shopifySync    {}                                  → pull products from the Shopify store (+ ratings)
+//   syncReviews    {}                                  → ratings and featured reviews only
+import { db, handler, must, check, normalizeCode, broadcast, toDevice, randomKey, HttpError, staffEmail, pinHash, parseReviews } from './_lib/server.js';
 import { TV_DEFAULTS, TABLET_DEFAULTS } from '../src/lib/displayDefaults.js';
 
 const SHOP = (process.env.SHOPIFY_STORE_URL || 'https://edtworld.com').replace(/\/+$/, '');
@@ -69,6 +70,7 @@ export default handler(async (req, body) => {
     }
 
     case 'shopifySync': return shopifySync();
+    case 'syncReviews': return syncReviews();
 
     case 'savePromoter': {
       const name = String(body.name || '').trim().slice(0, 60);
@@ -122,5 +124,28 @@ async function shopifySync() {
   const known = new Set(before.map((r) => Number(r.shopify_id)));
   if (rows.length) check(await db().from('products').upsert(rows, { onConflict: 'shopify_id' }), 'Products');
   const added = rows.filter((r) => !known.has(Number(r.shopify_id))).length;
-  return { total: rows.length, added, updated: rows.length - added, shop: SHOP };
+  const reviews = await syncReviews().catch((e) => ({ error: e.message }));
+  return { total: rows.length, added, updated: rows.length - added, shop: SHOP, reviews };
+}
+
+// Ratings and featured reviews, read from each product page on the website.
+async function syncReviews() {
+  const rows = check(await db().from('products').select('id, handle').eq('active', true).eq('source', 'shopify').not('handle', 'is', null), 'Products');
+  let withRating = 0;
+  const queue = [...rows];
+  const work = async () => {
+    while (queue.length) {
+      const p = queue.shift();
+      try {
+        const r = await fetch(`${SHOP}/products/${encodeURIComponent(p.handle)}`, { headers: { Accept: 'text/html', 'User-Agent': 'EDT-Offline/1.0 (+edt-offline.vercel.app)' } });
+        if (!r.ok) continue;
+        const got = parseReviews(await r.text(), p.handle);
+        if (got.rating == null && !got.reviews.length) continue;
+        withRating++;
+        await db().from('products').update({ sh_rating: got.rating, sh_review_count: got.count, sh_reviews: got.reviews }).eq('id', p.id);
+      } catch { /* skip this product */ }
+    }
+  };
+  await Promise.all([work(), work(), work(), work()]);
+  return { checked: rows.length, withRating };
 }

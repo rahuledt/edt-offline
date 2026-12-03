@@ -117,6 +117,12 @@ export function effectiveProduct(p, mediaById, videoIdsByProduct) {
     bullets: Array.isArray(p.bullets) ? p.bullets.filter(Boolean) : [],
     video: video ? { id: video.id, url: video.url, name: video.name } : null,
     videoIds: videoIdsByProduct.get(p.id) || [],
+    rating: num(p.sh_rating), reviewCount: p.sh_review_count || 0,
+    reviews: (Array.isArray(p.sh_reviews) ? p.sh_reviews : [])
+      .filter((r) => r && !(p.hidden_reviews || []).includes(r.id) && (r.rating || 0) >= 4 && String(r.text || '').trim().length >= 12)
+      .slice(0, 12),
+    specs: (Array.isArray(p.specs) ? p.specs : []).filter((r) => r && r.label).map((r) => ({ label: String(r.label), value: String(r.value || ''), alt: String(r.alt || '') })),
+    compareLabel: p.compare_label || '',
     reports: (Array.isArray(p.reports) ? p.reports : []).filter((r) => r && Array.isArray(r.pages) && r.pages.length)
       .map((r) => ({ id: r.id, title: r.title || 'Test report', lab: r.lab || '', date: r.date || '', pages: r.pages.slice(0, 20), pdf: r.pdf || null })),
     sort: p.sort,
@@ -224,4 +230,72 @@ export async function prunePortraits() {
     if (paths.length) await db().storage.from('portraits').remove(paths);
     await db().from('portraits').delete().in('id', data.map((p) => p.id));
   } catch (e) { console.warn('prunePortraits', e.message); }
+}
+
+// ---------- offers ----------
+// Offers for one store that have not ended (screens check start/end times themselves).
+export async function loadOffers(storeId) {
+  const now = new Date().toISOString();
+  const rows = check(await db().from('offers').select('*').eq('active', true).or(`ends_at.is.null,ends_at.gt.${now}`), 'Offers');
+  return rows.filter((o) => !(o.store_ids || []).length || (storeId && o.store_ids.includes(storeId))).map((o) => ({
+    id: o.id, kind: o.kind, title: o.title, text: o.text, hasCode: Boolean(o.code), askPhone: o.ask_phone,
+    discountType: o.discount_type, discountValue: num(o.discount_value),
+    productIds: o.product_ids || [], startsAt: o.starts_at, endsAt: o.ends_at,
+  }));
+}
+
+// Signed links for "send to my phone" so a QR can't be edited to another store.
+const GO_KEY = () => sha256(`edt-go:${process.env.SUPABASE_SERVICE_ROLE_KEY || 'dev'}`);
+export const goSig = (s, p, d) => sha256(`${GO_KEY()}:${s}:${p}:${d}`).slice(0, 16);
+
+// ---------- reviews from the website (Loox / Judge.me / JSON-LD) ----------
+function balancedJson(src, start) {
+  let depth = 0; let inStr = false; let esc = false;
+  for (let i = start; i < src.length; i++) {
+    const c = src[i];
+    if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+    if (c === '"') inStr = true;
+    else if (c === '{') depth++;
+    else if (c === '}') { depth--; if (!depth) return src.slice(start, i + 1); }
+  }
+  return null;
+}
+const decode = (s) => String(s || '').replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'").replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+
+export function parseReviews(html, handle) {
+  const out = { rating: null, count: null, reviews: [] };
+  // 1. Loox review feed JSON (featured reviews with photos)
+  const fi = html.indexOf('{"version":1,"updatedAt"');
+  if (fi >= 0) {
+    try {
+      const feed = JSON.parse(balancedJson(html, fi));
+      out.reviews = (feed.reviews || []).filter((r) => !r.product?.handle || r.product.handle === handle).map((r) => ({
+        id: String(r.id), rating: Number(r.rating) || null, text: String(r.review || '').slice(0, 700), author: r.author || '',
+        date: r.date || null, verified: Boolean(r.verified),
+        photos: (r.media || []).filter((m) => m.t === 'photo' && m.src).map((m) => (m.src.startsWith('//') ? `https:${m.src}` : m.src)).slice(0, 3),
+      }));
+    } catch { /* ignore */ }
+  }
+  // 2. JSON-LD aggregateRating
+  for (const m of html.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+    try {
+      const j = JSON.parse(m[1]);
+      for (const node of [j, ...(Array.isArray(j['@graph']) ? j['@graph'] : []), ...(Array.isArray(j) ? j : [])]) {
+        const a = node?.aggregateRating;
+        if (a && a.ratingValue) { out.rating = Number(a.ratingValue); out.count = Number(a.reviewCount || a.ratingCount) || null; }
+      }
+    } catch { /* ignore */ }
+  }
+  // 3. Loox / Judge.me badges
+  if (out.rating == null) {
+    const lx = html.match(/class=["'][^"']*loox-rating[^"']*["'][^>]*>/i)?.[0] || '';
+    const r = lx.match(/data-rating=["']([\d.]+)/)?.[1]; const n = lx.match(/data-raters=["'](\d+)/)?.[1];
+    if (r) { out.rating = Number(r); out.count = n ? Number(n) : null; }
+  }
+  if (out.rating == null) {
+    const r = html.match(/data-average-rating=["']([\d.]+)/)?.[1]; const n = html.match(/data-number-of-reviews=["'](\d+)/)?.[1];
+    if (r) { out.rating = Number(r); out.count = n ? Number(n) : null; }
+  }
+  out.reviews.forEach((r) => { r.text = decode(r.text); r.author = decode(r.author); });
+  return out;
 }

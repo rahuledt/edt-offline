@@ -7,6 +7,7 @@ import { C, MONO, SANS, Wordmark, Eyebrow, Data, Display, Text, Bar, Tag, Btn, C
 import { QUESTIONS, ZONES, recommend, LEVEL_WORD, SCALE_WORD } from '../../lib/suki.js';
 import { deviceApi, loadIdentity } from '../../lib/deviceApi.js';
 import { TopBar, Back } from './chrome.jsx';
+import { track } from '../track.js';
 
 const hairApi = (action, extra) => deviceApi(action, loadIdentity(), extra, '/api/hair');
 const SCOPE_KEY = 'edt-scope-camera';
@@ -25,7 +26,7 @@ export default function HairTest({ go, products, productById, tv, say, setBusyFl
     setStep('analysing'); setError(''); setBusyFlow(true);
     try {
       const r = await hairApi('analyze', { answers, images: shots.map(({ zone, base64 }) => ({ zone, base64, mime: 'image/jpeg' })) });
-      setResult(r); setStep('result');
+      setResult(r); setStep('result'); track('hair_done');
     } catch (e) {
       setError(e.message || 'Analysis failed');
       setResult({ routine: recommend(answers, null), readings: null, offline: true });

@@ -6,6 +6,7 @@
 // ============================================================
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { C, Stage, Badge, VTag, Eyebrow, Data, Display, Text, Bar, Tag, Img, QR, Halftone } from '../../ui/kit.jsx';
+import { useLiveOffers, applyOffers, bannerOf } from '../../lib/offers.js';
 import { withTvDefaults, loopVideos, featureActive, inWindow, formatPrice, sized } from '../../lib/displayDefaults.js';
 import { syncCache } from '../../lib/mediaCache.js';
 import { Clip, creditOf } from '../media.jsx';
@@ -19,7 +20,9 @@ const isPortraitVideo = (v) => (v?.w && v?.h ? v.h > v.w : v?.source === 'instag
 export default function TvScreen({ bundle, bus, reportStatus, setBusy }) {
   const config = withTvDefaults(bundle.config);
   const library = bundle.library || [];
-  const products = bundle.products || [];
+  const live = useLiveOffers(bundle.offers);
+  const products = useMemo(() => applyOffers(bundle.products || [], live), [bundle.products, live]);
+  const banner = bannerOf(live);
   const productById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
   const look = bundle.appearance || resolveAppearance({}, {}, bundle.device?.store?.name);
 
@@ -131,7 +134,7 @@ export default function TvScreen({ bundle, bus, reportStatus, setBusy }) {
           playing={view === 'loop' && !paused} visible={view === 'loop'} config={config} featured={featureActive(config.feature)} onEnded={videos.length > 1 ? nextVideo : undefined} />
       )}
       {view === 'loop' && !current && <EmptyLoop />}
-      {view === 'product' && <ProductTakeover key={take.key} take={take} config={config} look={look} onDone={() => setTake(null)} />}
+      {view === 'product' && <ProductTakeover key={take.key} take={take} config={config} look={look} banner={banner} onDone={() => setTake(null)} />}
       {view === 'video' && <VideoTakeover key={take.key} take={take} config={config} onDone={() => setTake(null)} />}
       {view === 'hair' && <HairTakeover key={take.key} routine={take.routine} look={look} />}
       {view === 'booth' && <BoothIdle portraits={portraits} boothUrl={config.boothQr ? bundle.boothUrl : null} now={now} look={look} />}
@@ -202,7 +205,7 @@ function EmptyLoop() {
 }
 
 // ---------- V02 product takeover ----------
-function ProductTakeover({ take, config, look, onDone }) {
+function ProductTakeover({ take, config, look, banner, onDone }) {
   const p = take.product; const v = take.video;
   const name = p.title.replace(/\s+[-–|].*$/, '');
   return (
@@ -220,7 +223,7 @@ function ProductTakeover({ take, config, look, onDone }) {
           <Text size={48} weight={300} color={C.wh} lh={1}>{formatPrice(p.price)}</Text>
           {p.compareAt > p.price && <Text size={24} color={C.muteD} lh={1} style={{ textDecoration: 'line-through' }}>{formatPrice(p.compareAt)}</Text>}
         </div>
-        {look.texts.tvCta && <Bar h={44}>{look.texts.tvCta}</Bar>}
+        {p.offerLabel ? <Bar h={44}>{p.offerLabel}</Bar> : banner ? <Bar h={44}>{[banner.title, banner.text].filter(Boolean).join(' · ')}</Bar> : look.texts.tvCta && <Bar h={44}>{look.texts.tvCta}</Bar>}
       </div>
     </div>
   );

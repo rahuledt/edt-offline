@@ -212,3 +212,15 @@ export function QR({ url, size = 220, dark = C.ch, light = C.wh, style }) {
   }, [url, size, dark, light]);
   return <div style={{ width: size, height: size, background: light, ...style }}>{src && <img src={src} alt="QR code" style={{ width: '100%', height: '100%', imageRendering: 'pixelated' }} />}</div>;
 }
+
+// Star rating (partial stars drawn by clipping a filled row over an empty one).
+export function Stars({ value = 0, size = 14, color = C.ch, empty = '#D8D2CA' }) {
+  const pct = Math.max(0, Math.min(5, Number(value) || 0)) / 5 * 100;
+  const row = (c) => <span style={{ color: c, letterSpacing: size * 0.08, fontSize: size, lineHeight: 1, whiteSpace: 'nowrap' }}>★★★★★</span>;
+  return (
+    <span aria-label={`${Number(value).toFixed(1)} out of 5`} role="img" style={{ position: 'relative', display: 'inline-block', lineHeight: 1 }}>
+      {row(empty)}
+      <span style={{ position: 'absolute', inset: 0, width: `${pct}%`, overflow: 'hidden' }}>{row(color)}</span>
+    </span>
+  );
+}

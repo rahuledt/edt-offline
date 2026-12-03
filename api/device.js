@@ -9,7 +9,7 @@
 import {
   db, handler, must, check, sha256, pairCode, randomKey, pinHash, loadDevice, loadCatalog, contentRev,
   channelFor, broadcast, toDevice, storePortrait, APP_ORIGIN, HttpError, STAFF_PIN,
-} from './_lib/server.js';
+, loadOffers, goSig } from './_lib/server.js';
 import { resolveAppearance } from '../src/lib/appearance.js';
 
 const TABLET_COMMANDS = new Set(['showProduct', 'closeProduct', 'boothStatus', 'playVideo', 'stopVideo']);
@@ -28,6 +28,8 @@ export default handler(async (req, body) => {
     case 'command': return command(device, body);
     case 'portrait': return portrait(device, body);
     case 'staff': return staff(device, body);
+    case 'track': return track(device, body);
+    case 'phoneLink': return phoneLink(req, device, body);
     case 'team': return team(device);
     case 'attend': return attend(device, body);
     default: throw new HttpError(400, 'Unknown action');
@@ -71,7 +73,8 @@ async function bundle(req, d) {
   if (!d.claimed || !d.role) return base;
 
   const { products, library, loops } = await loadCatalog({ storeId: d.store_id });
-  const content = { products, library, loops };
+  const offers = await loadOffers(d.store_id);
+  const content = { products, library, loops, offers };
 
   if (d.role === 'tv') {
     const portraits = check(await sb.from('portraits').select('id, url, created_at').eq('tv_id', d.id)
@@ -218,4 +221,33 @@ async function pruneAttendancePhotos() {
     await db().storage.from('attendance').remove(data.map((a) => a.photo_path));
     await db().from('attendance').update({ photo_path: null }).in('id', data.map((a) => a.id));
   } catch (e) { console.warn('pruneAttendancePhotos', e.message); }
+}
+
+// ---------- insights: anonymous taps (no names, no photos) ----------
+const TRACK_KINDS = new Set(['session', 'screen', 'product', 'video_play', 'video_done', 'hair_done', 'portrait_done', 'send_phone', 'web', 'report', 'compare', 'reviews']);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+async function track(d, { events }) {
+  must(Array.isArray(events), 400, 'events[] required');
+  const now = Date.now();
+  const rows = events.slice(0, 200).filter((e) => e && TRACK_KINDS.has(e.kind)).map((e) => {
+    const at = Date.parse(e.at);
+    return {
+      device_id: d.id, store_id: d.store_id, kind: e.kind,
+      product_id: UUID.test(e.productId || '') ? e.productId : null,
+      media_id: UUID.test(e.mediaId || '') ? e.mediaId : null,
+      value: Number.isFinite(Number(e.value)) ? Math.max(-1e6, Math.min(1e6, Number(e.value))) : null,
+      // events may be sent late (offline); keep their time if within 3 days
+      created_at: new Date(Number.isFinite(at) && at < now + 60000 && at > now - 3 * 864e5 ? at : now).toISOString(),
+    };
+  });
+  if (rows.length) check(await db().from('events').insert(rows), 'Events');
+  return { ok: true, saved: rows.length };
+}
+
+// ---------- send to my phone ----------
+async function phoneLink(req, d, { productId }) {
+  must(UUID.test(productId || ''), 400, 'Product required');
+  must(d.store_id, 400, 'This tablet has no store');
+  const s = d.store_id; const p = productId; const dv = d.id.slice(0, 8);
+  return { url: `${APP_ORIGIN(req)}/go?s=${s}&p=${p}&d=${dv}&k=${goSig(s, p, dv)}` };
 }

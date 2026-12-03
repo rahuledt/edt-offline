@@ -7,6 +7,7 @@ import './index.css';
 //   /device    → the app on store TVs and tablets
 //   /booth     → phone anime booth (from the TV's QR)
 //   /routine   → SUKI routine on the visitor's phone (from the tablet's QR)
+//   /go        → "send to my phone": product + store-only offer (tablet QR)
 const Dashboard = lazy(() => import('./admin/AdminApp.jsx'));
 const routes = {
   '': Dashboard,
@@ -14,6 +15,7 @@ const routes = {
   '/device': lazy(() => import('./device/DeviceApp.jsx')),
   '/booth': lazy(() => import('./booth/PhoneBooth.jsx')),
   '/routine': lazy(() => import('./phone/Routine.jsx')),
+  '/go': lazy(() => import('./phone/Go.jsx')),
 };
 
 const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();

@@ -4,7 +4,7 @@
 // (promoters use it as a remote).
 // ============================================================
 import React, { useCallback, useEffect, useState } from 'react';
-import { Home, Store, Film, Shuffle, Package, ScanSearch, Camera, LogOut, User, Palette } from 'lucide-react';
+import { Home, Store, Film, Shuffle, Package, ScanSearch, Camera, LogOut, User, Palette, BarChart3, Tag as TagIcon } from 'lucide-react';
 import { supabase, supabaseConfigured } from '../lib/supabaseClient.js';
 import { C, MONO, Wordmark, Eyebrow, Data, Display, Text, Btn, Img, KitStyle } from '../ui/kit.jsx';
 import { Field, Input, Notice } from './dui.jsx';
@@ -18,11 +18,13 @@ import HairTests from './HairTests.jsx';
 import Portraits from './Portraits.jsx';
 import Look from './Look.jsx';
 import Team from './Team.jsx';
+import Insights from './Insights.jsx';
+import Offers from './Offers.jsx';
 
 const HIDDEN = ['team']; // not in the menu: open from the bottom of the sidebar
 const NAV = [
-  ['overview', 'Overview', Home], ['devices', 'Stores & screens', Store], ['library', 'Video library', Film],
-  ['loops', 'Loops', Shuffle], ['products', 'Products', Package], ['look', 'Look & text', Palette], ['hair', 'Hair tests', ScanSearch], ['portraits', 'Portraits', Camera],
+  ['overview', 'Overview', Home], ['insights', 'Insights', BarChart3], ['devices', 'Stores & screens', Store], ['library', 'Video library', Film],
+  ['loops', 'Loops', Shuffle], ['products', 'Products', Package], ['offers', 'Offers', TagIcon], ['look', 'Look & text', Palette], ['hair', 'Hair tests', ScanSearch], ['portraits', 'Portraits', Camera],
 ];
 
 export default function AdminApp() {
@@ -101,12 +103,13 @@ const TABLES = {
   media: () => supabase.from('media').select('*').order('created_at', { ascending: false }),
   products: () => supabase.from('products').select('*').order('sort').order('created_at'),
   loops: () => supabase.from('loops').select('*').order('created_at'),
+  offers: () => supabase.from('offers').select('*').order('created_at', { ascending: false }),
 };
 
 function Dashboard({ email }) {
   const known = (h) => NAV.some(([id]) => id === h) || HIDDEN.includes(h);
   const [tab, setTab] = useState(() => (known(window.location.hash.slice(1)) ? window.location.hash.slice(1) : 'overview'));
-  const [data, setData] = useState({ stores: [], devices: [], media: [], products: [], loops: [] });
+  const [data, setData] = useState({ stores: [], devices: [], media: [], products: [], loops: [], offers: [] });
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
 
@@ -183,6 +186,8 @@ function Dashboard({ email }) {
             {tab === 'portraits' && <Portraits {...props} />}
             {tab === 'look' && <Look {...props} />}
             {tab === 'team' && <Team {...props} />}
+            {tab === 'insights' && <Insights {...props} />}
+            {tab === 'offers' && <Offers {...props} />}
           </div>
         )}
       </main>

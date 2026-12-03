@@ -29,7 +29,7 @@ export default function Products({ data, reload }) {
     setSyncing(true); setMsg(null);
     try {
       const r = await adminApi('shopifySync');
-      setMsg({ text: `Synced ${r.total} products from ${r.shop.replace(/^https?:\/\//, '')} — ${r.added} new (off until you switch them on), ${r.updated} updated.` });
+      setMsg({ text: `Synced ${r.total} products from ${r.shop.replace(/^https?:\/\//, '')} — ${r.added} new (off until you switch them on), ${r.updated} updated.${r.reviews?.withRating != null ? ` Ratings found for ${r.reviews.withRating} of ${r.reviews.checked} products on tablets.` : ''}` });
       reload(['products']); notifyDevices();
     } catch (e) { setMsg({ text: e.message, tone: 'error' }); }
     setSyncing(false);
@@ -91,11 +91,17 @@ function ProductSheet({ product: p, videos, onClose, reload }) {
   const [custom, setCustom] = useState((p.gallery || []).length > 0 || Boolean(p.image_url));
   const edit = (g) => { setGallery(g); setCustom(true); };
   const [reports, setReports] = useState(Array.isArray(p.reports) ? p.reports : []);
+  const [specs, setSpecs] = useState(Array.isArray(p.specs) && p.specs.length ? p.specs : []);
+  const [compareLabel, setCompareLabel] = useState(p.compare_label || '');
+  const [hidden, setHidden] = useState(p.hidden_reviews || []);
   const [dropped, setDropped] = useState([]);
   const save = async () => {
     must(await supabase.from('products').update({
       title: f.title.trim() || null, tagline: f.tagline.trim() || null, price: f.price === '' ? null : Number(f.price), image_url: null,
       gallery: custom ? gallery : [],
+      specs: specs.map((r) => ({ label: (r.label || '').trim(), value: (r.value || '').trim(), alt: (r.alt || '').trim() })).filter((r) => r.label),
+      compare_label: compareLabel.trim() || null,
+      hidden_reviews: hidden,
       reports: reports.map((r) => ({ ...r, title: (r.title || '').trim() || 'Test report', lab: (r.lab || '').trim(), date: (r.date || '').trim() })),
       description: f.description.trim() || null, bullets: f.bullets.split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 6), sort: Number(f.sort) || 100,
       video_id: f.video_id || null, active: f.active,
@@ -119,6 +125,8 @@ function ProductSheet({ product: p, videos, onClose, reload }) {
         </div>
         <Field label="Key points" hint="One per line, 3–4 lines. Shown as numbered points on the tablet."><TextArea value={f.bullets} onChange={set('bullets')} rows={4} /></Field>
         <Field label="Description" hint="Leave empty to use the website’s"><TextArea value={f.description} onChange={set('description')} rows={5} placeholder={(p.sh_description || '').slice(0, 200)} /></Field>
+        <Specs specs={specs} onChange={setSpecs} label={compareLabel} onLabel={setCompareLabel} name={ptitle(p)} />
+        <ReviewsField product={p} hidden={hidden} onChange={setHidden} />
         <Reports reports={reports} productId={p.id} onChange={setReports} onDrop={(r) => setDropped((d) => [...d, r])} />
         <Field label="Hero video on the TV" hint={`${tagged.length} videos are tagged with this product (Video library).`}>
           <Select value={f.video_id} onChange={set('video_id')}><option value="">First landscape tagged video</option>{tagged.map((v) => <option key={v.id} value={v.id}>{v.name || v.credit}</option>)}</Select>
@@ -246,3 +254,55 @@ function Reports({ reports, productId, onChange, onDrop }) {
   );
 }
 const iconBtn = { width: 28, height: 28, display: 'grid', placeItems: 'center', background: C.wh, border: `1px solid ${C.line}`, cursor: 'pointer', padding: 0 };
+
+// Compare: rows like "Bowl material — Borosilicate glass — Non-stick coated metal".
+function Specs({ specs, onChange, label, onLabel, name }) {
+  const upd = (i, k, v) => onChange(specs.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  const add = () => onChange([...specs, { label: '', value: '', alt: '' }]);
+  const drop = (i) => onChange(specs.filter((_, j) => j !== i));
+  const move = (i, d) => { const n = [...specs]; const j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; onChange(n); };
+  return (
+    <Field label={`Compare · ${specs.length} rows`} hint="Shown on the tablet’s Compare screen. Products with the same row names line up side by side. Fill the last column to also compare with a typical alternative.">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <Input value={label} onChange={(e) => onLabel(e.target.value)} placeholder="Typical alternative, e.g. Regular air fryer" />
+        {specs.length > 0 && <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 92px', gap: 6 }}><Data size={9}>Row</Data><Data size={9}>{name}</Data><Data size={9}>{label || 'Typical alternative'}</Data><span /></div>}
+        {specs.map((r, i) => (
+          <div key={i} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 92px', gap: 6 }}>
+            <Input value={r.label} onChange={(e) => upd(i, 'label', e.target.value)} placeholder="Bowl material" />
+            <Input value={r.value} onChange={(e) => upd(i, 'value', e.target.value)} placeholder="Borosilicate glass" />
+            <Input value={r.alt} onChange={(e) => upd(i, 'alt', e.target.value)} placeholder="Non-stick coated metal" />
+            <div style={{ display: 'flex', gap: 4 }}>
+              <button type="button" onClick={() => move(i, -1)} disabled={!i} style={iconBtn} title="Up"><ArrowLeft size={14} style={{ transform: 'rotate(90deg)' }} /></button>
+              <button type="button" onClick={() => move(i, 1)} disabled={i === specs.length - 1} style={iconBtn} title="Down"><ArrowLeft size={14} style={{ transform: 'rotate(-90deg)' }} /></button>
+              <button type="button" onClick={() => drop(i)} style={iconBtn} title="Remove"><X size={14} /></button>
+            </div>
+          </div>
+        ))}
+        <Btn kind="light" h={40} icon={<Plus size={15} />} onClick={add} style={{ alignSelf: 'flex-start' }}>Add row</Btn>
+      </div>
+    </Field>
+  );
+}
+
+// Reviews come from the website (Loox) when products sync. Hide any you don't want on the tablet.
+function ReviewsField({ product: p, hidden, onChange }) {
+  const list = Array.isArray(p.sh_reviews) ? p.sh_reviews : [];
+  const shownByRule = (r) => (r.rating || 0) >= 4 && String(r.text || '').trim().length >= 12;
+  if (!p.sh_rating && !list.length) return <Field label="Reviews" hint="None found on the website yet — they’re fetched with “Sync from website”."><span /></Field>;
+  return (
+    <Field label={`Reviews · ${p.sh_rating ? `${Number(p.sh_rating).toFixed(1)} ★ from ${p.sh_review_count || 0}` : 'no rating'}`} hint="From edtworld.com. The tablet shows the rating and these featured reviews (4★ and up). Tap to hide one.">
+      <div style={{ display: 'flex', flexDirection: 'column', maxHeight: 280, overflowY: 'auto', border: `1px solid ${C.line}` }}>
+        {list.map((r) => {
+          const off = hidden.includes(r.id) || !shownByRule(r);
+          return (
+            <button key={r.id} type="button" disabled={!shownByRule(r)} onClick={() => onChange(hidden.includes(r.id) ? hidden.filter((x) => x !== r.id) : [...hidden, r.id])}
+              style={{ display: 'flex', gap: 10, alignItems: 'flex-start', textAlign: 'left', padding: '10px 12px', border: 0, borderBottom: `1px solid ${C.line}`, background: off ? C.star : C.wh, opacity: off ? 0.55 : 1, cursor: shownByRule(r) ? 'pointer' : 'not-allowed' }}>
+              <Data color={C.ch} size={11} style={{ width: 30, flex: 'none' }}>{`${r.rating}★`}</Data>
+              <div style={{ flex: 1, minWidth: 0 }}><Text size={13} lh={1.35}>{String(r.text || '').slice(0, 160)}</Text><Data size={9}>{`${r.author || ''}${!shownByRule(r) ? ' · not shown (under 4★ or too short)' : hidden.includes(r.id) ? ' · hidden' : ' · on the tablet'}`}</Data></div>
+            </button>
+          );
+        })}
+      </div>
+    </Field>
+  );
+}

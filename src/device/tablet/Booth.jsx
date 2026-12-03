@@ -7,6 +7,7 @@ import { requestStylize, boostSaturation, applyGrain } from '../../lib/stylize.j
 import { blobToBase64 } from '../../lib/deviceApi.js';
 import { urlToWebp } from '../../lib/webp.js';
 import { TopBar, Back } from './chrome.jsx';
+import { track } from '../track.js';
 
 const FACING_KEY = 'edt-kiosk-facing';
 export default function Booth({ go, tv, api, say, setBusyFlow }) {
@@ -64,7 +65,7 @@ export default function Booth({ go, tv, api, say, setBusyFlow }) {
         const r = await api('portrait', { imageBase64: await blobToBase64(jpeg), mime: jpeg.type });
         url = r.url;
       }
-      setResult({ image: finished, url }); setPhase('done');
+      setResult({ image: finished, url }); setPhase('done'); track('portrait_done');
     } catch (e) {
       setError(e.message || 'Something went wrong'); setPhase('error'); send('idle');
     } finally { setBusyFlow(false); }

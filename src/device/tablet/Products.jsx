@@ -1,11 +1,12 @@
 // Tablet · products, product detail, product videos, watch feed (T03–T06).
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Clapperboard, FileText, Globe, Monitor, X, Pause, Play, Volume2, VolumeX } from 'lucide-react';
-import { C, MONO, Eyebrow, Data, Display, Text, Bar, Tag, Btn, Chip, Img, QR } from '../../ui/kit.jsx';
+import { BadgeCheck, ChevronDown, ChevronUp, Clapperboard, Columns3, FileText, Globe, Monitor, Smartphone, X, Pause, Play, Volume2, VolumeX } from 'lucide-react';
+import { C, MONO, Eyebrow, Data, Display, Text, Bar, Tag, Btn, Chip, Img, QR, Stars } from '../../ui/kit.jsx';
 import { formatPrice, sized } from '../../lib/displayDefaults.js';
 import { Clip, Thumb, fmtDuration, creditOf } from '../media.jsx';
 import { TopBar, Back } from './chrome.jsx';
 import { canOpenWeb } from '../openWeb.js';
+import { track } from '../track.js';
 
 const shortName = (p) => p.title.replace(/\s+[-–|].*$/, '');
 const points = (p) => {
@@ -36,11 +37,13 @@ export function ProductGrid({ products, library, tv, go, openProduct, category }
                   <div style={{ position: 'relative', width: '100%', aspectRatio: '4/3', background: C.star }}>
                     <Img src={sized(p.image, 560)} fit="contain" style={{ position: 'absolute', inset: 12, background: 'transparent' }} />
                     {vids > 0 && <span style={{ position: 'absolute', left: 10, top: 10 }}><Bar bg={C.ch} fg={C.wh} h={22}>{`▶ ${vids} video${vids > 1 ? 's' : ''}`}</Bar></span>}
+                    {p.offerLabel && <span style={{ position: 'absolute', right: 10, top: 10 }}><Bar h={22}>{p.offerLabel}</Bar></span>}
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
                     <Text size={17} weight={500} lh={1.2} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{shortName(p)}</Text>
-                    <Data color={C.ch} size={13}>{formatPrice(p.price)}</Data>
+                    <span style={{ display: 'flex', gap: 6, alignItems: 'baseline' }}>{p.offerLabel && <Data size={11} style={{ textDecoration: 'line-through' }}>{formatPrice(p.compareAt)}</Data>}<Data color={p.offerLabel ? C.or : C.ch} size={13}>{formatPrice(p.price)}</Data></span>
                   </div>
+                  {p.rating ? <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Stars value={p.rating} size={12} /><Data size={10}>{`${p.rating.toFixed(1)} · ${p.reviewCount}`}</Data></div> : null}
                   {p.tagline && <Text size={13} color={C.clay} lh={1.3}>{p.tagline}</Text>}
                 </button>
               );
@@ -53,10 +56,15 @@ export function ProductGrid({ products, library, tv, go, openProduct, category }
 }
 
 // ---------- detail (T04) ----------
-export function ProductDetail({ product: p, library, tv, go, clearTv, config, showWeb }) {
+export function ProductDetail({ product: p, library, tv, go, clearTv, config, showWeb, sendToPhone, products = [] }) {
   const [img, setImg] = useState(p.images[0] || p.image);
   const [tab, setTab] = useState('overview');
   const [report, setReport] = useState(null);
+  const openReport = (r) => { track('report', { productId: p.id }); setReport(r); };
+  const pickTab = (id) => { if (id === 'reviews') track('reviews', { productId: p.id }); setTab(id); };
+  const reviews = p.reviews || [];
+  const canCompare = (p.specs || []).length > 0;
+  const till = p.offerEndsAt ? new Date(p.offerEndsAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : null;
   const reports = p.reports || [];
   const vids = p.videoIds.map((id) => library.find((v) => v.id === id)).filter(Boolean);
   const pts = points(p);
@@ -84,9 +92,15 @@ export function ProductDetail({ product: p, library, tv, go, clearTv, config, sh
           {compare && <Text size={18} color={C.clay} lh={1} style={{ textDecoration: 'line-through' }}>{compare}</Text>}
           <Data size={11}>Incl. taxes</Data>
         </div>
+        {(p.offerLabel || p.rating) && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginTop: -6 }}>
+            {p.offerLabel && <Bar h={28}>{till ? `${p.offerLabel} · till ${till}` : p.offerLabel}</Bar>}
+            {p.rating ? <button type="button" onClick={() => reviews.length && pickTab('reviews')} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: 0, background: 'transparent', border: 0, cursor: reviews.length ? 'pointer' : 'default' }}><Stars value={p.rating} size={16} /><Data color={C.ch} size={12}>{`${p.rating.toFixed(1)} · ${p.reviewCount} reviews`}</Data></button> : null}
+          </div>
+        )}
         <div style={{ display: 'flex', borderBottom: `1px solid ${C.line}` }}>
-          {[['overview', 'Overview'], ['videos', `Videos · ${vids.length}`], reports.length > 0 && ['reports', `Test reports · ${reports.length}`], ['details', 'Details']].filter(Boolean).map(([id, l]) => (
-            <button key={id} type="button" onClick={() => setTab(id)} style={{ ...MONO, padding: '10px 0 12px', marginRight: 24, background: 'transparent', border: 0, borderBottom: `2px solid ${tab === id ? C.ch : 'transparent'}`, color: tab === id ? C.ch : C.clay, fontWeight: 500, fontSize: 13, textTransform: 'uppercase', cursor: 'pointer' }}>{l}</button>
+          {[['overview', 'Overview'], ['videos', `Videos · ${vids.length}`], reviews.length > 0 && ['reviews', 'Reviews'], reports.length > 0 && ['reports', `Test reports · ${reports.length}`], ['details', 'Details']].filter(Boolean).map(([id, l]) => (
+            <button key={id} type="button" onClick={() => pickTab(id)} style={{ ...MONO, padding: '10px 0 12px', marginRight: 24, background: 'transparent', border: 0, borderBottom: `2px solid ${tab === id ? C.ch : 'transparent'}`, color: tab === id ? C.ch : C.clay, fontWeight: 500, fontSize: 13, textTransform: 'uppercase', cursor: 'pointer' }}>{l}</button>
           ))}
         </div>
         <div className="edt-scroll" style={{ flex: 1, minHeight: 0 }}>
@@ -106,7 +120,7 @@ export function ProductDetail({ product: p, library, tv, go, clearTv, config, sh
           {tab === 'reports' && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', gap: 12 }}>
               {reports.map((r) => (
-                <button key={r.id} type="button" onClick={() => setReport(r)} className="edt-press" style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 0, border: 0, background: 'transparent', textAlign: 'left', cursor: 'pointer' }}>
+                <button key={r.id} type="button" onClick={() => openReport(r)} className="edt-press" style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 0, border: 0, background: 'transparent', textAlign: 'left', cursor: 'pointer' }}>
                   <div style={{ position: 'relative', aspectRatio: '3/4', background: C.star, border: `1px solid ${C.line}`, overflow: 'hidden' }}>
                     <Img src={r.pages[0]} fit="cover" style={{ position: 'absolute', inset: 0, objectPosition: 'top' }} />
                     <span style={{ position: 'absolute', left: 8, top: 8, display: 'flex', alignItems: 'center', gap: 5, background: C.ch, color: C.wh, padding: '4px 7px' }}><FileText size={12} /><Data color={C.wh} size={9}>{`${r.pages.length} pg`}</Data></span>
@@ -117,14 +131,30 @@ export function ProductDetail({ product: p, library, tv, go, clearTv, config, sh
               ))}
             </div>
           )}
+          {tab === 'reviews' && (
+            <div style={{ display: 'flex', flexDirection: 'column' }}>
+              {reviews.map((r, k) => (
+                <div key={r.id} style={{ display: 'flex', gap: 14, padding: '14px 0', borderTop: k ? `1px solid ${C.line}` : 0 }}>
+                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Stars value={r.rating} size={13} /><Data color={C.ch} size={11}>{r.author}</Data>{r.verified && <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><BadgeCheck size={13} color={C.ok} /><Data size={10}>Verified buyer</Data></span>}</div>
+                    <Text size={15} lh={1.45} style={{ whiteSpace: 'pre-line' }}>{r.text}</Text>
+                  </div>
+                  {r.photos?.[0] && <div style={{ width: 84, height: 84, flex: 'none', position: 'relative', background: C.star }}><Img src={r.photos[0]} style={{ position: 'absolute', inset: 0 }} /></div>}
+                </div>
+              ))}
+              <Data size={10} style={{ marginTop: 8 }}>{`From edtworld.com · ${p.reviewCount} reviews in total`}</Data>
+            </div>
+          )}
           {tab === 'details' && <Text size={15} color={C.clay} lh={1.6} style={{ whiteSpace: 'pre-line' }}>{p.description || 'Details coming soon.'}</Text>}
         </div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-          {vids.length > 0 && <Btn kind="dark" h={56} style={{ flex: 1 }} icon={<Clapperboard size={18} />} onClick={() => go('videos', { product: p })}>Watch customer videos</Btn>}
-          {p.handle && showWeb && canOpenWeb() && <Btn kind={vids.length ? 'light' : 'dark'} h={56} style={{ flex: vids.length ? 'none' : 1 }} icon={<Globe size={18} />} onClick={() => showWeb(p)}>See on website</Btn>}
-          {tv && config.sendToTv && <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 56, padding: '0 16px', background: C.star }}><Monitor size={18} /><Data color={C.ch} size={11}>{`Now on ${tv.name}`}</Data></div>}
+          {sendToPhone && <Btn kind="dark" h={56} style={{ flex: '1.6 1 0', minWidth: 0, padding: '0 12px' }} icon={<Smartphone size={18} />} onClick={() => sendToPhone(p)}>Send to my phone</Btn>}
+          {canCompare && <Btn kind="light" h={56} style={{ flex: '1 1 0', minWidth: 0, padding: '0 10px' }} icon={<Columns3 size={17} />} onClick={() => { track('compare', { productId: p.id }); go('compare', { product: p }); }}>Compare</Btn>}
+          {vids.length > 0 && <Btn kind="light" h={56} style={{ flex: '1 1 0', minWidth: 0, padding: '0 10px' }} icon={<Clapperboard size={17} />} onClick={() => go('videos', { product: p })}>Videos</Btn>}
+          {p.handle && showWeb && canOpenWeb() && <Btn kind="light" h={56} style={{ flex: '1 1 0', minWidth: 0, padding: '0 10px' }} icon={<Globe size={17} />} onClick={() => showWeb(p)}>Website</Btn>}
         </div>
       </div>
+      {tv && config.sendToTv && <div style={{ position: 'absolute', right: 32, top: 64, display: 'none' }}><Monitor size={14} /></div>}
       {report && <ReportViewer report={report} product={p} onClose={() => setReport(null)} />}
     </div>
   );
@@ -206,11 +236,12 @@ export function ProductVideos({ product: p, library, tv, go, openProduct, playOn
 }
 
 // Big vertical player with play/pause + sound.
-function Player({ video, onEnded, style }) {
+function Player({ video, onEnded: next, style }) {
   const [playing, setPlaying] = useState(true);
   const [muted, setMuted] = useState(true); // muted by default; tap the speaker for sound
   const [prog, setProg] = useState(0);
-  useEffect(() => { setPlaying(true); setProg(0); }, [video.id]);
+  useEffect(() => { setPlaying(true); setProg(0); track('video_play', { mediaId: video.id }); }, [video.id]);
+  const onEnded = () => { track('video_done', { mediaId: video.id }); next?.(); };
   return (
     <div style={{ background: '#000', ...style }}>
       <Clip key={video.id} url={video.url} poster={video.thumb} playing={playing} muted={muted} fit="cover" onEnded={onEnded} onProgress={setProg} style={{ position: 'absolute', inset: 0 }} />
