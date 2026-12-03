@@ -8,8 +8,8 @@
 //   staff     → tablet staff panel (PIN)      (switch loop, feature a product, control the TV)
 import {
   db, handler, must, check, sha256, pairCode, randomKey, pinHash, loadDevice, loadCatalog, contentRev,
-  channelFor, broadcast, toDevice, storePortrait, APP_ORIGIN, HttpError, STAFF_PIN,
-, loadOffers, goSig } from './_lib/server.js';
+  channelFor, broadcast, toDevice, storePortrait, APP_ORIGIN, HttpError, STAFF_PIN, loadOffers, goSig,
+} from './_lib/server.js';
 import { resolveAppearance } from '../src/lib/appearance.js';
 
 const TABLET_COMMANDS = new Set(['showProduct', 'closeProduct', 'boothStatus', 'playVideo', 'stopVideo']);
