@@ -20,10 +20,10 @@ export default function Overview({ data, go }) {
     ]).then(([h, l, p]) => setCounts({ hair: h.count ?? 0, leads: l.count ?? 0, portraits: p.count ?? 0 }));
   }, []);
 
-  const online = data.devices.filter((d) => isOnline(d.last_seen));
+  const online = data.devices.filter((d) => isOnline(d.last_seen) && !d.status?.away);
   const videos = data.media.filter((m) => m.kind === 'video');
   const untagged = videos.filter((m) => !(m.product_ids || []).length && !m.hidden);
-  const offline = data.devices.filter((d) => !isOnline(d.last_seen));
+  const offline = data.devices.filter((d) => !isOnline(d.last_seen) || d.status?.away);
   const groups = useMemo(() => {
     const byStore = new Map(data.stores.map((s) => [s.id, { store: s, devices: [] }]));
     const none = { store: { id: null, name: 'No store yet' }, devices: [] };
@@ -42,7 +42,7 @@ export default function Overview({ data, go }) {
       <PageHead eyebrow={`${new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })} · ${data.stores.length} store${data.stores.length === 1 ? '' : 's'}`} title={hello}
         actions={<Btn kind="dark" h={44} onClick={() => go('devices')}>Add a screen</Btn>} />
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-        <Stat k="Screens online" v={`${online.length} / ${data.devices.length}`} sub={offline.length ? `${offline[0].name} offline ${ago(offline[0].last_seen)}` : 'All good'} />
+        <Stat k="Screens online" v={`${online.length} / ${data.devices.length}`} sub={offline.length ? `${offline[0].name} ${offline[0].status?.away ? 'app closed or screen off' : 'offline'} ${ago(offline[0].last_seen)}` : 'All good'} />
         <Stat k="Hair tests today" v={counts.hair} sub={`${counts.leads} left their number`} />
         <Stat k="Portraits today" v={counts.portraits} sub="Tablet + phone booth" />
         <Stat k="Video library" v={videos.length} sub={`${untagged.length} not tagged to a product`} />
@@ -64,7 +64,7 @@ export default function Overview({ data, go }) {
                 return (
                   <div key={d.id} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 0', borderBottom: `1px solid ${C.line}`, flexWrap: 'wrap' }}>
                     <Icon size={18} />
-                    <div style={{ flex: '1 1 180px', minWidth: 0 }}><Text size={15} weight={500} lh={1.2}>{d.name}</Text><Status ts={d.last_seen} /></div>
+                    <div style={{ flex: '1 1 180px', minWidth: 0 }}><Text size={15} weight={500} lh={1.2}>{d.name}</Text><Status ts={d.last_seen} status={d.status} /></div>
                     <Text size={13} color={C.clay} lh={1.3} style={{ flex: '1 1 160px' }}>{d.role === 'tv' ? (s.loop ? `${s.view === 'loop' ? 'Playing' : s.view} · ${s.loop}` : '—') : (s.view ? `On ${s.view}${s.product ? ` · ${s.product}` : ''}` : '—')}</Text>
                     <div style={{ display: 'flex', gap: 6 }}>
                       {d.role === 'tv' && [['prev', SkipBack], ['pause', Pause], ['play', Play], ['next', SkipForward]].map(([t, I]) => <Btn key={t} kind="light" h={36} title={t} icon={<I size={14} />} onClick={() => cmd(d, t)} />)}
@@ -81,7 +81,7 @@ export default function Overview({ data, go }) {
           <Eyebrow>Needs attention</Eyebrow>
           {offline.slice(0, 3).map((d) => (
             <div key={d.id} style={{ padding: 16, border: `1px solid ${C.line}`, display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <Status ts={d.last_seen} />
+              <Status ts={d.last_seen} status={d.status} />
               <Text size={14} lh={1.4}>{`${d.name} stopped reporting. Check it's on and connected to Wi-Fi.`}</Text>
             </div>
           ))}

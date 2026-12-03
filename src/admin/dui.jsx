@@ -60,9 +60,11 @@ export function ago(ts) {
   if (s < 60) return `${s}s ago`; if (s < 3600) return `${Math.round(s / 60)} min ago`;
   if (s < 86400) return `${Math.round(s / 3600)} h ago`; return `${Math.round(s / 86400)} d ago`;
 }
-export function Status({ ts }) {
-  const on = isOnline(ts);
-  return <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Dot color={on ? C.ok : '#C9C2BA'} size={8} /><Data color={on ? C.ch : C.clay} size={11}>{on ? 'Online' : `Offline · ${ago(ts)}`}</Data></span>;
+export function Status({ ts, status }) {
+  const away = Boolean(status?.away);
+  const on = isOnline(ts) && !away;
+  const label = on ? 'Online' : away ? `App closed or screen off · ${ago(ts)}` : `Offline · ${ago(ts)}`;
+  return <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Dot color={on ? C.ok : away ? C.or : '#C9C2BA'} size={8} /><Data color={on ? C.ch : C.clay} size={11}>{label}</Data></span>;
 }
 
 // Right-hand sheet (full screen on phones).

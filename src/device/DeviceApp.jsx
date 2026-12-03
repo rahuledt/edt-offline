@@ -137,8 +137,15 @@ export default function DeviceApp() {
     beat();
     const t = setInterval(beat, HEARTBEAT_MS);
     const online = () => { beat(); fetchBundle(); };
+    // Tell the dashboard when the app goes to the background or the screen is
+    // switched off (Android pauses the app then), and check in again on return.
+    const vis = () => {
+      if (document.visibilityState === 'hidden') deviceApi('heartbeat', identity, { status: { ...statusRef.current, build: BUILD_ID, away: true }, appVersion: appVersion() }).catch(() => {});
+      else beat();
+    };
     window.addEventListener('online', online);
-    return () => { clearInterval(t); window.removeEventListener('online', online); };
+    document.addEventListener('visibilitychange', vis);
+    return () => { clearInterval(t); window.removeEventListener('online', online); document.removeEventListener('visibilitychange', vis); };
   }, [identity, fetchBundle]);
 
   // ---------- over-the-air updates ----------

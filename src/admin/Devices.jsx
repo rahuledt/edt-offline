@@ -51,7 +51,7 @@ export default function Devices({ data, reload }) {
             return (
               <div key={d.id} onClick={() => setEditing(d.id)} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '14px 0', borderBottom: `1px solid ${C.line}`, cursor: 'pointer', flexWrap: 'wrap' }}>
                 <Icon size={20} />
-                <div style={{ flex: '1 1 200px', minWidth: 0 }}><Text size={16} weight={500} lh={1.2}>{d.name}</Text><Status ts={d.last_seen} /></div>
+                <div style={{ flex: '1 1 200px', minWidth: 0 }}><Text size={16} weight={500} lh={1.2}>{d.name}</Text><Status ts={d.last_seen} status={d.status} /></div>
                 <Text size={13} color={C.clay} style={{ flex: '1 1 200px' }}>{d.role === 'tablet' ? (linked ? `Controls ${linked.name}` : 'Not linked to a TV') : (s.loop ? `Loop · ${s.loop}` : withTvDefaults(d.config).mode)}</Text>
                 <Data size={11}>{d.app_version || ''}</Data>
                 <div style={{ display: 'flex', gap: 6 }} onClick={(e) => e.stopPropagation()}>
@@ -175,7 +175,7 @@ function DeviceSheet({ device: d, data, reload, onClose, cmd }) {
           <Field label="Store" style={{ flex: '1 1 220px' }}><Select value={storeId} onChange={(e) => setStoreId(e.target.value)}><option value="">No store</option>{data.stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
         </div>
         <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
-          <Status ts={d.last_seen} /><Data size={11}>{`App ${d.app_version || '—'}`}</Data><Data size={11}>{`ID ${d.id.slice(0, 8)}`}</Data>
+          <Status ts={d.last_seen} status={d.status} /><Data size={11}>{`App ${d.app_version || '—'}`}</Data><Data size={11}>{`ID ${d.id.slice(0, 8)}`}</Data>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Btn kind="light" h={40} icon={<Zap size={14} />} onClick={() => cmd(d, 'identify')}>Identify</Btn>
