@@ -73,6 +73,16 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
     return () => { window.removeEventListener('pointerdown', touch, true); clearInterval(t); };
   }, [route.rest, restView, config.idleSeconds, busyFlow, staffOpen, team, webOpen, clearTv]);
 
+  // A tap that changes the screen must not also land on the new screen
+  // (a "ghost" tap on whatever sits under the finger) — ignore taps for a moment.
+  const navAt = useRef(0);
+  useEffect(() => { navAt.current = Date.now(); }, [route]);
+  useEffect(() => {
+    const block = (e) => { if (Date.now() - navAt.current < 400) { e.preventDefault(); e.stopPropagation(); } };
+    window.addEventListener('click', block, true);
+    return () => window.removeEventListener('click', block, true);
+  }, []);
+
   // Welcome screen switched off (or on) from the dashboard while the tablet sits idle.
   useEffect(() => { setRoute((r) => (r.rest || r.view === 'attract' ? { view: restView, rest: true } : r)); }, [restView]);
 
@@ -152,7 +162,7 @@ export function Attract({ videos, productById, featured, look, onTouch }) {
 
   const headline = featured ? featured.title : look.texts.attractHeadline;
   return (
-    <div onPointerDown={onTouch} style={{ position: 'absolute', inset: 0, background: C.ch, cursor: 'pointer' }}>
+    <div onClick={onTouch} style={{ position: 'absolute', inset: 0, background: C.ch, cursor: 'pointer' }}>
       {n ? (
         <div style={{ position: 'absolute', inset: 0, display: 'flex', gap: 2 }}>
           {trio.map((v, k) => (
