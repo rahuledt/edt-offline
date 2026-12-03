@@ -234,8 +234,8 @@ function InstagramSheet({ products, onClose, onDone }) {
       </>}>
       {state.connected === false ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <Text size={15} lh={1.5}>Instagram only shares reels with apps you connect through Meta. One-time setup (about 15 minutes, needs the Instagram business account login):</Text>
-          {['Make @edt.world a Business or Creator account linked to EDT’s Facebook page (it probably already is).', 'At developers.facebook.com create an app → add “Instagram API with Instagram Login”.', 'Generate a long-lived access token for @edt.world with instagram_business_basic.', 'In Vercel → edt-offline → Settings → Environment Variables, add INSTAGRAM_ACCESS_TOKEN (and INSTAGRAM_USER_ID for tagged reels), then redeploy.'].map((t, i) => (
+          <Text size={15} lh={1.5}>Instagram only shares reels with apps you connect through Meta. One-time setup, about 15 minutes. No Facebook Page needed:</Text>
+          {['Sign in to developers.facebook.com with any Facebook account and create an app with the “Manage messaging & content on Instagram” use case, owned by EDT’s business portfolio.', 'Open Instagram → API setup with Unified login, add @edt.world as an Instagram Tester and accept the invite on instagram.com.', 'Click Generate token (with instagram_business_basic) and copy it — it’s shown once.', 'In Vercel → edt-offline → Settings → Environment Variables, add INSTAGRAM_ACCESS_TOKEN, then redeploy.'].map((t, i) => (
             <div key={t} style={{ display: 'flex', gap: 14 }}><Data color={C.or} size={12}>{String(i + 1).padStart(2, '0')}</Data><Text size={14} lh={1.5}>{t}</Text></div>
           ))}
           <Notice>Until then, use Upload or paste a link — reels you download from Instagram upload just like any other video.</Notice>

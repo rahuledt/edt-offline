@@ -9,10 +9,24 @@ import { db, handler, must, check, staffEmail, HttpError, publicUrl } from './_l
 
 const SHOP = (process.env.SHOPIFY_STORE_URL || 'https://edtworld.com').replace(/\/+$/, '');
 const IG_TOKEN = process.env.INSTAGRAM_ACCESS_TOKEN || '';
-const IG_USER = process.env.INSTAGRAM_USER_ID || '';
-// With a Facebook-linked business account (INSTAGRAM_USER_ID set) we use the Graph API,
-// otherwise the Instagram Login API (graph.instagram.com/me).
-const IG_BASE = IG_USER ? `https://graph.facebook.com/v21.0/${IG_USER}` : 'https://graph.instagram.com/v21.0/me';
+const GRAPH = 'https://graph.facebook.com/v21.0';
+// Works with all three Meta setups:
+//  • Unified Login (new apps) — token from "API setup with Unified login"; the
+//    Instagram account id is found with /me/assigned_instagram_accounts.
+//  • Facebook Login — set INSTAGRAM_USER_ID.
+//  • Instagram Login (older apps) — graph.instagram.com/me.
+let igBase = null;
+async function instagramBase() {
+  if (igBase) return igBase;
+  if (process.env.INSTAGRAM_USER_ID) return (igBase = `${GRAPH}/${process.env.INSTAGRAM_USER_ID}`);
+  try {
+    const r = await fetch(`${GRAPH}/me/assigned_instagram_accounts?access_token=${encodeURIComponent(IG_TOKEN)}`);
+    const j = await r.json();
+    const id = j?.data?.[0]?.id || j?.data?.[0]?.instagram_account_id;
+    if (r.ok && id) return (igBase = `${GRAPH}/${id}`);
+  } catch { /* fall through */ }
+  return (igBase = 'https://graph.instagram.com/v21.0/me');
+}
 const IG_FIELDS = 'id,media_type,media_product_type,media_url,thumbnail_url,permalink,caption,timestamp,username';
 
 export default handler(async (req, body) => {
@@ -71,15 +85,17 @@ async function copyToStorage(url, path, contentType) {
 async function instagramList({ kind = 'own', after }) {
   if (!IG_TOKEN) return { connected: false, items: [] };
   const edge = kind === 'tagged' ? 'tags' : 'media';
-  must(kind !== 'tagged' || IG_USER, 400, 'Tagged reels need a Facebook-linked business account (INSTAGRAM_USER_ID)');
-  const u = new URL(`${IG_BASE}/${edge}`);
+  const u = new URL(`${await instagramBase()}/${edge}`);
   u.searchParams.set('fields', IG_FIELDS);
   u.searchParams.set('limit', '40');
   u.searchParams.set('access_token', IG_TOKEN);
   if (after) u.searchParams.set('after', String(after));
   const r = await fetch(u);
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new HttpError(502, `Instagram: ${data?.error?.message || r.status}`);
+  if (!r.ok) {
+    if (kind === 'tagged') throw new HttpError(400, 'Instagram doesn’t share reels that tag @edt.world with this kind of connection. Use “Our posts”, or upload those reels.');
+    throw new HttpError(502, `Instagram: ${data?.error?.message || r.status}`);
+  }
   const videos = (data.data || []).filter((m) => m.media_type === 'VIDEO' && m.media_url);
   const known = await knownIds(videos.map((m) => `ig-${m.id}`));
   const items = [];

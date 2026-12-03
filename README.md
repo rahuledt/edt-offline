@@ -91,8 +91,8 @@ Optional environment variables (Vercel → edt-offline):
 
 | Variable | What for |
 |---|---|
-| `INSTAGRAM_ACCESS_TOKEN` | Import reels (Instagram API with Instagram Login, `instagram_business_basic`) |
-| `INSTAGRAM_USER_ID` | Facebook-linked business account → also lists reels that tag @edt.world |
+| `INSTAGRAM_ACCESS_TOKEN` | Import reels — token from the Meta app’s “API setup with Unified login” (`instagram_business_basic`); no Facebook Page needed |
+| `INSTAGRAM_USER_ID` | Optional — only for the older Facebook Login setup |
 | `SHOPIFY_ADMIN_TOKEN` + `SHOPIFY_ADMIN_DOMAIN` | Also list videos in Shopify Files (UGC), not only product-page videos |
 | `LEADS_WEBHOOK_URL` | Forward consented hair-test leads (e.g. the Google Apps Script the website quiz uses) |
 | `STAFF_PIN` | PIN for the tablet staff panel |
