@@ -86,13 +86,13 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
   const openProduct = (p) => { showOnTv(p); go('product', { product: p }); };
   const featured = featureActive(config.feature) ? productById.get(config.feature.productId) : null;
 
-  // Hidden staff gesture: hold the top-left corner (over the logo) for 3 s.
-  // Hidden team check-in: hold the top-right corner for 3 s.
+  // Hidden team check-in: long-press the EDT logo (top-left) for 2 s.
+  // Hidden staff panel: hold the top-right corner for 3 s.
   const holdT = useRef(null);
   const holdDown = (e) => {
     clearTimeout(holdT.current);
-    if (e.clientX < 160 && e.clientY < 80) holdT.current = setTimeout(openStaff, 3000);
-    else if (e.clientX > window.innerWidth - 160 && e.clientY < 80) holdT.current = setTimeout(() => setTeam(true), 3000);
+    if (e.clientX < 180 && e.clientY < 80) holdT.current = setTimeout(() => setTeam(true), 2000);
+    else if (e.clientX > window.innerWidth - 160 && e.clientY < 80) holdT.current = setTimeout(openStaff, 3000);
   };
   const holdUp = () => clearTimeout(holdT.current);
   const ctx = { products, library, productById, tv, go, openProduct, showOnTv, clearTv, playOnTv, say, config, store, look };

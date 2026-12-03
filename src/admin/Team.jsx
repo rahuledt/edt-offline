@@ -95,7 +95,7 @@ export default function Team({ data }) {
           </div>
           {people && !shown.length ? (
             <Empty title="No promoters yet." action={<Btn kind="dark" h={44} onClick={() => setEdit({})}>Add promoter</Btn>}>
-              Add each brand store promoter with a 4-digit PIN. On the store tablet they hold the top-right corner for 3 seconds, tap their name, enter the PIN and take a selfie to check in or out.
+              Add each brand store promoter with a 4-digit PIN. On the store tablet they long-press the EDT logo for 2 seconds, tap their name, enter the PIN and take a selfie to check in or out.
             </Empty>
           ) : (
             <div>

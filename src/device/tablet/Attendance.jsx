@@ -1,5 +1,5 @@
-// Promoter check-in / check-out on the store tablet (hidden: hold the
-// top-right corner for 3 s). Name → 4-digit PIN → selfie → done.
+// Promoter check-in / check-out on the store tablet (hidden: long-press the
+// EDT logo for 2 s). Name → 4-digit PIN → selfie → done.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Camera, Check, Delete, X } from 'lucide-react';
 import { C, SANS, Eyebrow, Data, Display, Text, Btn } from '../../ui/kit.jsx';

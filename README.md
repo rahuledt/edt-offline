@@ -32,7 +32,7 @@ One Android app (**EDT Offline**) for every store TV and tablet, managed from **
 4. **Devices:** install `EDT-Offline.apk` (GitHub → Releases → `tv-app`) on each TV and tablet → it shows a code → dashboard → Devices → **Add device** → code, TV or tablet, name, store. For a tablet, pick its linked TV.
 
 ### Staff on site
-- Tablet: hold the **top-right corner 3 s** (or the EDT logo 1.5 s) → PIN (`VITE_REMOTE_PIN`, default 2580) → reload, reset & re-pair, **App settings** (kiosk lock, auto-start).
+- Tablet: hold the **top-right corner 3 s** → PIN (`VITE_REMOTE_PIN`, default 2580) → reload, reset & re-pair, **App settings** (kiosk lock, auto-start).
 - TV remote: **MENU** (or hold OK 2 s) → kiosk lock, auto-start, reload.
 - Dashboard → a device → **Identify** flashes its name on screen.
 
@@ -82,7 +82,7 @@ The downloaded high-res PNG is built on a separate 300 DPI canvas so quality hol
 
 ## Store app v2 (redesign)
 
-- **Tablet** (`/device`, role tablet): attract loop → home → Products · Watch · SUKI hair test · Anime portrait. Hold the top-left corner 3 s → staff PIN (`STAFF_PIN`, default 2580) → switch loops, feature a product, control the TV, update the app.
+- **Tablet** (`/device`, role tablet): attract loop → home → Products · Watch · SUKI hair test · Anime portrait. Hold the top-right corner 3 s → staff PIN (`STAFF_PIN`, default 2580) → switch loops, feature a product, control the TV, update the app.
 - **TV** (`/device`, role tv): plays its loop (default + time-of-day schedule + standby hours). Takeovers: portrait > hair routine > product / customer video.
 - **Phone**: `/booth` (anime portrait from the TV's QR), `/routine?t=…` (SUKI routine from the tablet's QR).
 - **Dashboard** (`/`): Overview, Stores & screens, Video library (Instagram / website / uploads / links), Loops (curated or assorted), Products, Hair tests (leads export), Portraits.
@@ -119,4 +119,4 @@ Then the app locks itself in: no status bar, Home and Recents do nothing, no loc
 
 ## Team attendance
 
-Hidden on purpose: on a store tablet hold the **top-right** corner for 3 s → name → PIN → selfie. Dashboard → bottom of the sidebar → **Team attendance**. Selfies are private and deleted after 60 days (`ATTENDANCE_PHOTO_DAYS`).
+Hidden on purpose: on a store tablet long-press the **EDT logo** for 2 s → name → PIN → selfie. Dashboard → bottom of the sidebar → **Team attendance**. Selfies are private and deleted after 60 days (`ATTENDANCE_PHOTO_DAYS`).
