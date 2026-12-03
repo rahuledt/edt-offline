@@ -105,3 +105,18 @@ The trichoscope must show up as a camera on the tablet (USB "UVC" scope). If the
 ### App updates
 
 Website changes reach every screen by themselves (they check `/version.json`). The Android shell only changes rarely; each signed build is copied to `/app.apk` + `/app.json`, and staff update from the tablet's staff panel or the dashboard (Update app) — Android asks for one tap. This needs the `EDT_TV_KEYSTORE_BASE64` / `EDT_TV_KEYSTORE_PASSWORD` repository secrets so every build has the same signature.
+
+## Kiosk lock (store tablets and TVs)
+
+Best: make EDT Offline the **device owner** once per device (needs a laptop with adb, and no Google/Mi account on the device while you run it):
+
+```
+adb install EDT-Offline.apk            # or install from /app.apk
+adb shell dpm set-device-owner in.edt.tv/.AdminReceiver
+```
+
+Then the app locks itself in: no status bar, Home and Recents do nothing, no lock screen, the screen stays on while charging, and app updates install silently. Leaving needs the staff PIN (staff panel → App settings → turn off Kiosk lock, or Release device before uninstalling). Without device owner the app falls back to Android screen pinning.
+
+## Team attendance
+
+Hidden on purpose: on a store tablet hold the **top-right** corner for 3 s → name → PIN → selfie. Dashboard → bottom of the sidebar → **Team attendance**. Selfies are private and deleted after 60 days (`ATTENDANCE_PHOTO_DAYS`).

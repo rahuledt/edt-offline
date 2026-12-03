@@ -17,7 +17,9 @@ import Products from './Products.jsx';
 import HairTests from './HairTests.jsx';
 import Portraits from './Portraits.jsx';
 import Look from './Look.jsx';
+import Team from './Team.jsx';
 
+const HIDDEN = ['team']; // not in the menu: open from the bottom of the sidebar
 const NAV = [
   ['overview', 'Overview', Home], ['devices', 'Stores & screens', Store], ['library', 'Video library', Film],
   ['loops', 'Loops', Shuffle], ['products', 'Products', Package], ['look', 'Look & text', Palette], ['hair', 'Hair tests', ScanSearch], ['portraits', 'Portraits', Camera],
@@ -102,7 +104,8 @@ const TABLES = {
 };
 
 function Dashboard({ email }) {
-  const [tab, setTab] = useState(() => (NAV.some(([id]) => id === window.location.hash.slice(1)) ? window.location.hash.slice(1) : 'overview'));
+  const known = (h) => NAV.some(([id]) => id === h) || HIDDEN.includes(h);
+  const [tab, setTab] = useState(() => (known(window.location.hash.slice(1)) ? window.location.hash.slice(1) : 'overview'));
   const [data, setData] = useState({ stores: [], devices: [], media: [], products: [], loops: [] });
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
@@ -119,7 +122,7 @@ function Dashboard({ email }) {
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (window.location.hash.slice(1) !== tab) window.location.hash = tab; window.scrollTo(0, 0); }, [tab]);
   useEffect(() => {
-    const on = () => { const h = window.location.hash.slice(1); if (NAV.some(([id]) => id === h)) setTab(h); };
+    const on = () => { const h = window.location.hash.slice(1); if (known(h)) setTab(h); };
     window.addEventListener('hashchange', on); return () => window.removeEventListener('hashchange', on);
   }, []);
 
@@ -160,7 +163,8 @@ function Dashboard({ email }) {
             <Icon size={17} />{label}
           </button>
         ))}
-        <div className="dash-user" style={{ marginTop: 'auto', padding: 12, borderTop: `1px solid ${C.lineD}`, display: 'flex', alignItems: 'center', gap: 10 }}>
+        <button type="button" className="dash-user" onClick={() => setTab('team')} style={{ marginTop: 'auto', background: 'transparent', border: 0, textAlign: 'left', padding: '8px 12px', cursor: 'pointer', color: tab === 'team' ? C.wh : C.muteD, fontFamily: "'IBM Plex Mono', monospace", fontSize: 10, textTransform: 'uppercase' }}>Team attendance</button>
+        <div className="dash-user" style={{ padding: 12, borderTop: `1px solid ${C.lineD}`, display: 'flex', alignItems: 'center', gap: 10 }}>
           <User size={18} color={C.dune} />
           <div style={{ flex: 1, minWidth: 0 }}><Text size={13} color={C.wh} weight={500} lh={1.2} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{email}</Text><Data color={C.muteD} size={10}>Staff</Data></div>
           <button type="button" aria-label="Sign out" title="Sign out" onClick={() => supabase.auth.signOut()} style={{ background: 'transparent', border: 0, cursor: 'pointer', padding: 4 }}><LogOut size={16} color={C.dune} /></button>
@@ -178,6 +182,7 @@ function Dashboard({ email }) {
             {tab === 'hair' && <HairTests {...props} />}
             {tab === 'portraits' && <Portraits {...props} />}
             {tab === 'look' && <Look {...props} />}
+            {tab === 'team' && <Team {...props} />}
           </div>
         )}
       </main>

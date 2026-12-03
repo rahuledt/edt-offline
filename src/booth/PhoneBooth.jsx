@@ -8,6 +8,7 @@ import { Camera, Download, Share2, RotateCcw, Check, X } from 'lucide-react';
 import { C, Wordmark, Eyebrow, Data, Display, Text, Bar, Btn, Img, KitStyle } from '../ui/kit.jsx';
 import { requestStylize, boostSaturation, applyGrain } from '../lib/stylize.js';
 import { blobToBase64 } from '../lib/deviceApi.js';
+import { urlToWebp } from '../lib/webp.js';
 
 
 function dataUrlToBlob(dataUrl, type = 'image/jpeg', quality = 0.92) {
@@ -60,10 +61,10 @@ export default function PhoneBooth() {
       // Landscape when it's going on a TV (fills the screen); the phone's own shape otherwise.
       const raw = await requestStylize(file, linked ? { aspectRatio: '16:9' } : {});
       const finished = await applyGrain(await boostSaturation(raw, 115), 12);
-      const jpeg = await dataUrlToBlob(finished);
-      setResult(finished); setBlob(jpeg); setPhase('done');
+      const jpeg = await urlToWebp(finished);
+      setResult(finished); setBlob(await dataUrlToBlob(finished)); setPhase('done');
       if (linked) {
-        try { await booth({ tv: tvId, k: key, action: 'portrait', imageBase64: await blobToBase64(jpeg), mime: 'image/jpeg' }); setSentToTv(true); }
+        try { await booth({ tv: tvId, k: key, action: 'portrait', imageBase64: await blobToBase64(jpeg), mime: jpeg.type }); setSentToTv(true); }
         catch (e) { setError(`Saved on your phone, but the screen didn't get it: ${e.message}`); }
       }
     } catch (e) {

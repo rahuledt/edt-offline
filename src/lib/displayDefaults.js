@@ -8,7 +8,7 @@ export const TV_DEFAULTS = {
   takeovers: { portrait: true, hair: true, product: true, videos: true },
   productSeconds: 45,       // how long a product takeover stays up (a product video plays to the end)
   volume: 0.8,
-  muted: false,
+  muted: true,              // videos start muted on every screen
   badge: true,
   boothQr: true,            // "scan to make yours" QR on the booth screen
   feature: null,            // { productId, until } — set from the store tablet
@@ -17,6 +17,7 @@ export const TV_DEFAULTS = {
 export const TABLET_DEFAULTS = {
   attractLoopId: null,      // the video loop when nobody is using the tablet; null = every video
   modules: { products: true, watch: true, hair: true, booth: true },
+  startScreen: 'menu',      // what a touch on the attract loop opens: menu | products | watch | hair | booth
   productIds: [],           // [] = every active product
   idleSeconds: 60,          // back to the attract loop after no touches
   sendToTv: true,           // opening a product plays it on the linked TV

@@ -191,6 +191,15 @@ function DeviceSheet({ device: d, data, reload, onClose, cmd }) {
               <SwitchRow key={k} label={l} sub={s} on={cfg.modules[k]} onChange={(v) => set({ modules: { ...cfg.modules, [k]: v } })} />
             ))}
           </Section>
+          <Section title="Home screen">
+            <Field label="A touch on the attract loop opens" hint="Pick one module to make this a dedicated tablet (e.g. a SUKI hair-test station). Visitors can still go back to the menu.">
+              <Select value={cfg.startScreen || 'menu'} onChange={(e) => set({ startScreen: e.target.value })}>
+                <option value="menu">The menu (all modules)</option>
+                {[['products', 'Products'], ['watch', 'Watch'], ['hair', 'SUKI hair test'], ['booth', 'Anime portrait']].filter(([k]) => cfg.modules[k]).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              </Select>
+            </Field>
+            <Text size={13} color={C.clay}>This tablet’s own wallpapers and headlines: Look &amp; text → pick this tablet.</Text>
+          </Section>
           <Section title="Attract loop & TV">
             <Field label="When nobody is using the tablet, play">{loopSelect(cfg.attractLoopId, (v) => set({ attractLoopId: v }))}</Field>
             <Field label="Linked TV"><Select value={linked} onChange={(e) => setLinked(e.target.value)}><option value="">No TV</option>{tvs.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></Field>

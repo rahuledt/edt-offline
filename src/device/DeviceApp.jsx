@@ -158,6 +158,8 @@ export default function DeviceApp() {
   const setBusy = useCallback((b) => { busyRef.current = b; }, []);
   const api = useCallback((action, extra) => deviceApi(action, loadIdentity(), extra), []);
   const openStaff = useCallback(() => setStaff('pin'), []);
+  // The app's MENU / remote key asks for the staff PIN here (kiosk can't be left without it).
+  useEffect(() => { window.__edtOpenStaff = openStaff; return () => { delete window.__edtOpenStaff; }; }, [openStaff]);
 
   // Hidden staff corner: hold the top-right corner for 3 s.
   const holdRef = useRef(null);

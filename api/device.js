@@ -7,7 +7,7 @@
 //   portrait  → tablet booth → linked TV      (uploads the anime portrait)
 //   staff     → tablet staff panel (PIN)      (switch loop, feature a product, control the TV)
 import {
-  db, handler, must, check, sha256, pairCode, loadDevice, loadCatalog, contentRev,
+  db, handler, must, check, sha256, pairCode, randomKey, pinHash, loadDevice, loadCatalog, contentRev,
   channelFor, broadcast, toDevice, storePortrait, APP_ORIGIN, HttpError, STAFF_PIN,
 } from './_lib/server.js';
 import { resolveAppearance } from '../src/lib/appearance.js';
@@ -28,6 +28,8 @@ export default handler(async (req, body) => {
     case 'command': return command(device, body);
     case 'portrait': return portrait(device, body);
     case 'staff': return staff(device, body);
+    case 'team': return team(device);
+    case 'attend': return attend(device, body);
     default: throw new HttpError(400, 'Unknown action');
   }
 });
@@ -53,7 +55,7 @@ async function bundle(req, d) {
     d.store_id ? sb.from('stores').select('id, name, city, appearance').eq('id', d.store_id).maybeSingle() : Promise.resolve({ data: null }),
     sb.from('app_settings').select('appearance').eq('id', 1).maybeSingle(),
   ]);
-  const appearance = resolveAppearance(settings.data?.appearance, store.data?.appearance, store.data?.name);
+  const appearance = resolveAppearance(settings.data?.appearance, store.data?.appearance, store.data?.name, d.config?.look);
 
   const base = {
     rev: `${d.config_rev}|${rev}`,
@@ -67,7 +69,7 @@ async function bundle(req, d) {
   };
   if (!d.claimed || !d.role) return base;
 
-  const { products, library, loops } = await loadCatalog();
+  const { products, library, loops } = await loadCatalog({ storeId: d.store_id });
   const content = { products, library, loops };
 
   if (d.role === 'tv') {
@@ -158,4 +160,61 @@ async function staff(d, { pin, op, loopId, target, productId, hours, control }) 
   }
   await broadcast(targets.map((dev) => toDevice(dev, 'refresh')));
   return { ok: true };
+}
+
+// ---------- promoter attendance (hidden screen on the store tablet) ----------
+const PHOTO_KEEP_DAYS = Number(process.env.ATTENDANCE_PHOTO_DAYS || 60);
+const dayStart = () => { const d = new Date(Date.now() + 330 * 60000); d.setUTCHours(0, 0, 0, 0); return new Date(d.getTime() - 330 * 60000).toISOString(); }; // IST midnight
+
+async function team(d) {
+  must(d.role === 'tablet' && d.claimed, 403, 'Only store tablets');
+  let q = db().from('promoters').select('id, name, store_id').eq('active', true).order('name');
+  q = d.store_id ? q.or(`store_id.eq.${d.store_id},store_id.is.null`) : q.is('store_id', null);
+  const people = check(await q, 'Team');
+  const today = people.length ? check(await db().from('attendance').select('promoter_id, kind, created_at').in('promoter_id', people.map((p) => p.id)).gte('created_at', dayStart()).order('created_at'), 'Attendance') : [];
+  const last = new Map(); for (const a of today) last.set(a.promoter_id, a);
+  return { people: people.map((p) => ({ id: p.id, name: p.name, in: last.get(p.id)?.kind === 'in', at: last.get(p.id)?.created_at || null })) };
+}
+
+async function attend(d, { promoterId, pin, imageBase64, mime }) {
+  must(d.role === 'tablet' && d.claimed, 403, 'Only store tablets');
+  const sb = db();
+  const { data: p } = await sb.from('promoters').select('*').eq('id', String(promoterId || '')).maybeSingle();
+  must(p && p.active, 404, 'Not found — ask your manager to add you');
+  must(!p.store_id || !d.store_id || p.store_id === d.store_id, 403, 'You are set up for another store');
+  if (p.locked_until && Date.parse(p.locked_until) > Date.now()) throw new HttpError(429, 'Too many wrong PINs — try again in 10 minutes');
+  if (pinHash(p.id, String(pin || '')) !== p.pin_hash) {
+    const fails = (p.failed_pins || 0) + 1;
+    await sb.from('promoters').update({ failed_pins: fails >= 5 ? 0 : fails, locked_until: fails >= 5 ? new Date(Date.now() + 10 * 60000).toISOString() : null }).eq('id', p.id);
+    throw new HttpError(403, fails >= 5 ? 'Too many wrong PINs — try again in 10 minutes' : 'Wrong PIN');
+  }
+  if (p.failed_pins) await sb.from('promoters').update({ failed_pins: 0, locked_until: null }).eq('id', p.id);
+  must(typeof imageBase64 === 'string' && imageBase64.length > 1000 && imageBase64.length < 2_500_000, 400, 'Take a photo to check in');
+
+  const { data: lastRow } = await sb.from('attendance').select('kind').eq('promoter_id', p.id).gte('created_at', dayStart()).order('created_at', { ascending: false }).limit(1).maybeSingle();
+  const kind = lastRow?.kind === 'in' ? 'out' : 'in';
+  const ext = /webp/.test(mime) ? 'webp' : 'jpg';
+  const path = `${new Date().toISOString().slice(0, 10)}/${p.id}/${kind}-${Date.now()}-${randomKey(3)}.${ext}`;
+  const up = await sb.storage.from('attendance').upload(path, Buffer.from(imageBase64, 'base64'), { contentType: ext === 'webp' ? 'image/webp' : 'image/jpeg' });
+  if (up.error) throw new HttpError(500, `Photo: ${up.error.message}`);
+  const row = check(await sb.from('attendance').insert({ promoter_id: p.id, store_id: d.store_id, device_id: d.id, kind, photo_path: path }).select('created_at').single(), 'Attendance');
+
+  let late = false;
+  if (kind === 'in' && p.shift_start) {
+    const ist = new Date(Date.parse(row.created_at) + 330 * 60000);
+    const [h, m] = p.shift_start.split(':').map(Number);
+    late = ist.getUTCHours() * 60 + ist.getUTCMinutes() > h * 60 + m + 10;
+  }
+  pruneAttendancePhotos();
+  return { ok: true, name: p.name, kind, at: row.created_at, late };
+}
+
+async function pruneAttendancePhotos() {
+  try {
+    const cutoff = new Date(Date.now() - PHOTO_KEEP_DAYS * 864e5).toISOString();
+    const { data } = await db().from('attendance').select('id, photo_path').lt('created_at', cutoff).not('photo_path', 'is', null).limit(100);
+    if (!data?.length) return;
+    await db().storage.from('attendance').remove(data.map((a) => a.photo_path));
+    await db().from('attendance').update({ photo_path: null }).in('id', data.map((a) => a.id));
+  } catch (e) { console.warn('pruneAttendancePhotos', e.message); }
 }

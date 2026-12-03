@@ -20,12 +20,12 @@ export const TEXTS = [
 
 const clean = (o) => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v !== null && v !== undefined && v !== ''));
 
-// global (app_settings) → store overrides → filled with defaults
-export function resolveAppearance(global = {}, store = {}, storeName = '') {
-  const g = { wallpapers: clean(global.wallpapers), texts: clean(global.texts) };
-  const s = { wallpapers: clean(store.wallpapers), texts: clean(store.texts) };
-  const wallpapers = Object.fromEntries(WALLPAPERS.map((w) => [w.key, s.wallpapers[w.key] || g.wallpapers[w.key] || w.def]));
-  const texts = Object.fromEntries(TEXTS.map((t) => [t.key, (s.texts[t.key] ?? g.texts[t.key] ?? t.def)]));
+// global (app_settings) → store → this tablet, filled with defaults
+export function resolveAppearance(global = {}, store = {}, storeName = '', device = {}) {
+  const layers = [device, store, global].map((l) => ({ wallpapers: clean(l?.wallpapers), texts: clean(l?.texts) }));
+  const pick = (kind, key) => layers.map((l) => l[kind][key]).find((v) => v !== undefined);
+  const wallpapers = Object.fromEntries(WALLPAPERS.map((w) => [w.key, pick('wallpapers', w.key) || w.def]));
+  const texts = Object.fromEntries(TEXTS.map((t) => [t.key, pick('texts', t.key) ?? t.def]));
   texts.homeEyebrow = texts.homeEyebrow.replace('{store}', storeName || '').replace(/\s*·\s*$/, '');
   return { wallpapers, texts };
 }

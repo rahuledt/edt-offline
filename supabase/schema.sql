@@ -268,3 +268,71 @@ language sql stable set search_path = public as $$
          coalesce((select max(updated_at)::text || '#' || count(*)::text from public.loops), '-');
 $$;
 revoke execute on function public.content_rev() from anon, authenticated, public;
+
+-- ============================================================
+-- v3 · look & text, product photos, videos per store, team attendance
+-- ============================================================
+alter table public.stores add column if not exists appearance jsonb not null default '{}';
+create table if not exists public.app_settings (
+  id int primary key default 1 check (id = 1),
+  appearance jsonb not null default '{}',
+  updated_at timestamptz not null default now()
+);
+insert into public.app_settings (id) values (1) on conflict do nothing;
+drop trigger if exists app_settings_touch on public.app_settings;
+create trigger app_settings_touch before update on public.app_settings for each row execute function public.touch_updated_at();
+alter table public.app_settings enable row level security;
+drop policy if exists staff_all on public.app_settings;
+create policy staff_all on public.app_settings for all to authenticated using ((select public.is_staff())) with check ((select public.is_staff()));
+alter table public.products add column if not exists gallery jsonb not null default '[]';
+alter table public.media add column if not exists store_ids uuid[] not null default '{}';
+
+create table if not exists public.promoters (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  phone text,
+  store_id uuid references public.stores(id) on delete set null,
+  pin_hash text not null,
+  shift_start text,
+  active boolean not null default true,
+  failed_pins int not null default 0,
+  locked_until timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists promoters_store_idx on public.promoters(store_id);
+drop trigger if exists promoters_touch on public.promoters;
+create trigger promoters_touch before update on public.promoters for each row execute function public.touch_updated_at();
+create table if not exists public.attendance (
+  id uuid primary key default gen_random_uuid(),
+  promoter_id uuid not null references public.promoters(id) on delete cascade,
+  store_id uuid references public.stores(id) on delete set null,
+  device_id uuid references public.devices(id) on delete set null,
+  kind text not null check (kind in ('in', 'out')),
+  photo_path text,
+  created_at timestamptz not null default now()
+);
+create index if not exists attendance_promoter_idx on public.attendance(promoter_id, created_at desc);
+create index if not exists attendance_store_idx on public.attendance(store_id, created_at desc);
+create index if not exists attendance_device_idx on public.attendance(device_id);
+alter table public.promoters enable row level security;
+alter table public.attendance enable row level security;
+drop policy if exists staff_all on public.promoters;
+create policy staff_all on public.promoters for all to authenticated using ((select public.is_staff())) with check ((select public.is_staff()));
+drop policy if exists staff_all on public.attendance;
+create policy staff_all on public.attendance for all to authenticated using ((select public.is_staff())) with check ((select public.is_staff()));
+insert into storage.buckets (id, name, public) values ('attendance', 'attendance', false) on conflict (id) do nothing;
+drop policy if exists attendance_staff_read on storage.objects;
+create policy attendance_staff_read on storage.objects for select to authenticated using (bucket_id = 'attendance' and (select public.is_staff()));
+drop policy if exists attendance_staff_delete on storage.objects;
+create policy attendance_staff_delete on storage.objects for delete to authenticated using (bucket_id = 'attendance' and (select public.is_staff()));
+
+create or replace function public.content_rev() returns text
+language sql stable set search_path = public as $$
+  select coalesce((select max(updated_at)::text || '#' || count(*)::text from public.products), '-')
+      || '|' || coalesce((select max(updated_at)::text || '#' || count(*)::text from public.media), '-')
+      || '|' || coalesce((select max(updated_at)::text || '#' || count(*)::text from public.loops), '-')
+      || '|' || coalesce((select max(updated_at)::text from public.stores), '-')
+      || '|' || coalesce((select updated_at::text from public.app_settings where id = 1), '-');
+$$;
+revoke execute on function public.content_rev() from anon, authenticated, public;

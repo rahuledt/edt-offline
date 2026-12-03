@@ -17,6 +17,7 @@ const blank = () => ({ wallpapers: {}, texts: {} });
 
 export default function Look({ data, reload }) {
   const [scope, setScope] = useState('all'); // 'all' | store id
+  const [deviceId, setDeviceId] = useState(null); // a tablet in that store, or null = whole store
   const [global, setGlobal] = useState(null);
   const [draft, setDraft] = useState(blank());
   const [saved, setSaved] = useState(blank());
@@ -29,14 +30,19 @@ export default function Look({ data, reload }) {
   }, []);
   useEffect(() => {
     if (global === null) return;
-    const src = scope === 'all' ? global : (data.stores.find((s) => s.id === scope)?.appearance || {});
+    const src = deviceId ? (data.devices.find((d) => d.id === deviceId)?.config?.look || {})
+      : scope === 'all' ? global : (data.stores.find((s) => s.id === scope)?.appearance || {});
     const v = { wallpapers: { ...(src.wallpapers || {}) }, texts: { ...(src.texts || {}) } };
     setDraft(v); setSaved(v);
-  }, [scope, global, data.stores]);
+  }, [scope, deviceId, global, data.stores, data.devices]);
 
   const store = data.stores.find((s) => s.id === scope);
-  const inherited = useMemo(() => resolveAppearance(scope === 'all' ? {} : global || {}, {}, store?.name), [scope, global, store]);
-  const look = useMemo(() => resolveAppearance(scope === 'all' ? draft : global || {}, scope === 'all' ? {} : draft, store?.name), [scope, draft, global, store]);
+  const device = data.devices.find((d) => d.id === deviceId);
+  const tablets = data.devices.filter((d) => d.role === 'tablet' && d.store_id === scope);
+  const inherited = useMemo(() => (deviceId ? resolveAppearance(global || {}, store?.appearance || {}, store?.name)
+    : resolveAppearance(scope === 'all' ? {} : global || {}, {}, store?.name)), [scope, deviceId, global, store]);
+  const look = useMemo(() => (deviceId ? resolveAppearance(global || {}, store?.appearance || {}, store?.name, draft)
+    : resolveAppearance(scope === 'all' ? draft : global || {}, scope === 'all' ? {} : draft, store?.name)), [scope, deviceId, draft, global, store]);
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
 
   const setWall = (k, v) => setDraft((d) => ({ ...d, wallpapers: { ...d.wallpapers, [k]: v } }));
@@ -46,22 +52,22 @@ export default function Look({ data, reload }) {
   const upload = async (k, file) => {
     if (!file) return;
     setBusy(k);
-    try { setWall(k, await uploadImage(file, `appearance/${scope}`)); } catch (e) { setMsg({ text: e.message, tone: 'error' }); }
+    try { setWall(k, await uploadImage(file, `appearance/${deviceId || scope}`)); } catch (e) { setMsg({ text: e.message, tone: 'error' }); }
     setBusy('');
   };
   const save = async () => {
     const clean = { wallpapers: Object.fromEntries(Object.entries(draft.wallpapers).filter(([, v]) => v)), texts: Object.fromEntries(Object.entries(draft.texts).filter(([, v]) => v !== '')) };
-    if (scope === 'all') { must(await supabase.from('app_settings').update({ appearance: clean }).eq('id', 1)); setGlobal(clean); }
-    else { must(await supabase.from('stores').update({ appearance: clean }).eq('id', scope)); await reload(['stores']); }
+    if (deviceId) { must(await supabase.from('devices').update({ config: { ...(device?.config || {}), look: clean } }).eq('id', deviceId)); await reload(['devices']); notifyDevices([deviceId]); }
+    else if (scope === 'all') { must(await supabase.from('app_settings').update({ appearance: clean }).eq('id', 1)); setGlobal(clean); notifyDevices(); }
+    else { must(await supabase.from('stores').update({ appearance: clean }).eq('id', scope)); await reload(['stores']); notifyDevices(); }
     setSaved(clean); setDraft(clean);
-    notifyDevices();
-    setMsg({ text: `Published to ${scope === 'all' ? 'every store' : store?.name}. Screens update within a minute.` });
+    setMsg({ text: `Published to ${deviceId ? device?.name : scope === 'all' ? 'every store' : store?.name}. Screens update within a minute.` });
     setTimeout(() => setMsg(null), 4000);
   };
 
   const sampleProducts = data.products.filter((p) => p.active).slice(0, 8);
   const previewProps = {
-    modules: withTabletDefaults({}).modules, go: () => {}, tv: { name: 'Window TV' }, products: sampleProducts,
+    modules: withTabletDefaults(device?.config).modules, go: () => {}, tv: { name: 'Window TV' }, products: sampleProducts,
     library: data.media.filter((m) => m.kind === 'video'), store: store || { name: 'Your store' }, featured: null, look,
   };
 
@@ -70,10 +76,17 @@ export default function Look({ data, reload }) {
       <PageHead eyebrow="Wallpapers & text on the tablets and TVs" title="Look & text"
         actions={<Btn kind="dark" h={44} onClick={save} disabled={!dirty} icon={dirty ? null : <Check size={16} />}>{dirty ? 'Publish' : 'Published'}</Btn>} />
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-        <Chip on={scope === 'all'} onClick={() => setScope('all')}>All stores</Chip>
-        {data.stores.map((s) => <Chip key={s.id} on={scope === s.id} onClick={() => setScope(s.id)}>{s.name}</Chip>)}
-        <Text size={13} color={C.clay} style={{ marginLeft: 8 }}>{scope === 'all' ? 'Defaults for every store.' : `Only ${store?.name}. Empty fields use “All stores”.`}</Text>
+        <Chip on={scope === 'all'} onClick={() => { setScope('all'); setDeviceId(null); }}>All stores</Chip>
+        {data.stores.map((s) => <Chip key={s.id} on={scope === s.id} onClick={() => { setScope(s.id); setDeviceId(null); }}>{s.name}</Chip>)}
       </div>
+      {scope !== 'all' && tablets.length > 0 && (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: -12 }}>
+          <Data size={10} style={{ marginRight: 4 }}>{`In ${store?.name}`}</Data>
+          <Chip on={!deviceId} onClick={() => setDeviceId(null)}>Whole store</Chip>
+          {tablets.map((d) => <Chip key={d.id} on={deviceId === d.id} onClick={() => setDeviceId(d.id)}>{d.name}</Chip>)}
+        </div>
+      )}
+      <Text size={13} color={C.clay} style={{ marginTop: -12 }}>{deviceId ? `Only ${device?.name}. Empty fields use ${store?.name}’s look.` : scope === 'all' ? 'Defaults for every store.' : `Only ${store?.name}. Empty fields use “All stores”. Pick a tablet to give it its own home screen.`}</Text>
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
 
       <div style={{ display: 'flex', gap: 36, flexWrap: 'wrap', alignItems: 'flex-start' }}>

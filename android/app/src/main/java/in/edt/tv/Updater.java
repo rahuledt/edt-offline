@@ -25,12 +25,13 @@ import java.net.URL;
 public final class Updater {
     private Updater() { }
 
-    public static void install(Activity activity, String apkUrl) {
+    public static void install(Activity activity, String apkUrl, boolean deviceOwner) {
         if (!apkUrl.startsWith(BuildConfig.APP_URL.replace("/device", "/"))) {
             toast(activity, "Update link not trusted");
             return;
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !activity.getPackageManager().canRequestPackageInstalls()) {
+        // As device owner the update installs silently; otherwise Android asks staff once.
+        if (!deviceOwner && !activity.getPackageManager().canRequestPackageInstalls()) {
             toast(activity, "Allow EDT Offline to install updates, then tap Update again");
             Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + activity.getPackageName()));
             try { activity.startActivity(i); } catch (Exception ignored) { }
@@ -42,6 +43,7 @@ public final class Updater {
                 PackageInstaller installer = activity.getPackageManager().getPackageInstaller();
                 PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
                 params.setAppPackageName(activity.getPackageName());
+                if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
                 int id = installer.createSession(params);
                 try (PackageInstaller.Session session = installer.openSession(id)) {
                     HttpURLConnection c = (HttpURLConnection) new URL(apkUrl).openConnection();

@@ -5,15 +5,10 @@ import { Camera, RefreshCw, SwitchCamera } from 'lucide-react';
 import { C, MONO, Eyebrow, Data, Display, Text, Bar, Btn, QR } from '../../ui/kit.jsx';
 import { requestStylize, boostSaturation, applyGrain } from '../../lib/stylize.js';
 import { blobToBase64 } from '../../lib/deviceApi.js';
+import { urlToWebp } from '../../lib/webp.js';
 import { TopBar, Back } from './chrome.jsx';
 
 const FACING_KEY = 'edt-kiosk-facing';
-const toJpeg = (dataUrl) => new Promise((resolve, reject) => {
-  const img = new Image();
-  img.onload = () => { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; c.getContext('2d').drawImage(img, 0, 0); c.toBlob((b) => (b ? resolve(b) : reject(new Error('Encode failed'))), 'image/jpeg', 0.92); };
-  img.onerror = reject; img.src = dataUrl;
-});
-
 export default function Booth({ go, tv, api, say, setBusyFlow }) {
   const videoRef = useRef(null);
   const stageRef = useRef(null);
@@ -63,10 +58,10 @@ export default function Booth({ go, tv, api, say, setBusyFlow }) {
     try {
       const raw = await requestStylize(blob, { aspectRatio: '16:9' });
       const finished = await applyGrain(await boostSaturation(raw, 115), 12);
-      const jpeg = await toJpeg(finished);
+      const jpeg = await urlToWebp(finished);
       let url = null;
       if (tv) {
-        const r = await api('portrait', { imageBase64: await blobToBase64(jpeg), mime: 'image/jpeg' });
+        const r = await api('portrait', { imageBase64: await blobToBase64(jpeg), mime: jpeg.type });
         url = r.url;
       }
       setResult({ image: finished, url }); setPhase('done');

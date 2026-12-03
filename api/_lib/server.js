@@ -19,6 +19,8 @@ export function db() {
 
 export const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 export const randomKey = (bytes = 16) => crypto.randomBytes(bytes).toString('hex');
+// Promoter PINs are stored only as a hash tied to the promoter.
+export const pinHash = (promoterId, pin) => sha256(`edt-promoter:${promoterId}:${pin}`);
 
 export function secretMatches(secret, hash) {
   if (!secret || !hash) return false;
@@ -139,7 +141,7 @@ export function resolveLoop(loop, library) {
   return { id: loop.id, name: loop.name, mode: loop.mode, videoIds: ids, productIds: loop.product_ids || [], startsOn: loop.starts_on, endsOn: loop.ends_on };
 }
 
-export async function loadCatalog({ onlyActive = true } = {}) {
+export async function loadCatalog({ onlyActive = true, storeId = null } = {}) {
   const sb = db();
   let q = sb.from('products').select('*').order('sort').order('created_at');
   if (onlyActive) q = q.eq('active', true);
@@ -150,7 +152,9 @@ export async function loadCatalog({ onlyActive = true } = {}) {
   ]);
   const mediaRows = check(media, 'Media');
   const mediaById = new Map(mediaRows.map((m) => [m.id, m]));
-  const library = mediaRows.filter((m) => m.kind === 'video' && !m.hidden).map(libraryItem);
+  // A video limited to some stores only reaches screens in those stores.
+  const inStore = (m) => !(m.store_ids || []).length || (storeId && m.store_ids.includes(storeId));
+  const library = mediaRows.filter((m) => m.kind === 'video' && !m.hidden && inStore(m)).map(libraryItem);
   const videoIdsByProduct = new Map();
   for (const v of library) for (const pid of v.productIds) videoIdsByProduct.set(pid, [...(videoIdsByProduct.get(pid) || []), v.id]);
   return {
@@ -188,7 +192,8 @@ export const publicUrl = (bucket, path) => db().storage.from(bucket).getPublicUr
 export async function storePortrait({ tv, imageBase64, mime = 'image/jpeg', source }) {
   must(typeof imageBase64 === 'string' && imageBase64.length > 1000, 400, 'Missing image');
   must(imageBase64.length < 6_000_000, 413, 'Image too large');
-  const ext = mime.includes('png') ? 'png' : 'jpg';
+  const ext = mime.includes('webp') ? 'webp' : mime.includes('png') ? 'png' : 'jpg';
+  mime = ext === 'webp' ? 'image/webp' : ext === 'png' ? 'image/png' : 'image/jpeg';
   const path = `${tv.id}/${new Date().toISOString().slice(0, 10)}/${Date.now()}-${randomKey(4)}.${ext}`;
   const up = await db().storage.from('portraits').upload(path, Buffer.from(imageBase64, 'base64'), { contentType: mime, upsert: false });
   if (up.error) throw new HttpError(500, `Upload: ${up.error.message}`);

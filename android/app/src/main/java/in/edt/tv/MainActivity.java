@@ -5,6 +5,13 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.AlertDialog;
+import android.app.admin.DevicePolicyManager;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.BatteryManager;
+import android.os.Build;
+import android.provider.Settings;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -63,7 +70,8 @@ public class MainActivity extends Activity {
         createWebView();
         loadApp();
         watchNetwork();
-        if (prefs.getBoolean("kiosk", false)) handler.postDelayed(this::enterKiosk, 1500);
+        // As device owner the app locks itself in by default; otherwise only if staff turned it on.
+        if (prefs.getBoolean("kiosk", isOwner())) handler.postDelayed(this::enterKiosk, 1500);
     }
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -163,8 +171,35 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) { }
     }
 
-    // ---------------- kiosk lock (tablets) ----------------
+    // ---------------- kiosk lock ----------------
+    // Device owner (set once with adb): real kiosk — no status bar, no Home or
+    // Recents, no lock screen, screen stays on while charging, and the app is
+    // the home screen. Leaving needs the staff PIN (staff panel → App settings).
+    // Without device owner: Android screen pinning (staff can unpin).
+    private DevicePolicyManager dpm() { return (DevicePolicyManager) getSystemService(DEVICE_POLICY_SERVICE); }
+    private ComponentName admin() { return new ComponentName(this, AdminReceiver.class); }
+    boolean isOwner() {
+        DevicePolicyManager d = dpm();
+        return d != null && d.isDeviceOwnerApp(getPackageName());
+    }
+
     private void enterKiosk() {
+        if (isOwner()) {
+            DevicePolicyManager d = dpm();
+            ComponentName a = admin();
+            try {
+                d.setLockTaskPackages(a, new String[]{getPackageName()});
+                if (Build.VERSION.SDK_INT >= 28) d.setLockTaskFeatures(a, DevicePolicyManager.LOCK_TASK_FEATURE_NONE);
+                d.setStatusBarDisabled(a, true);
+                d.setKeyguardDisabled(a, true);
+                d.setGlobalSetting(a, Settings.Global.STAY_ON_WHILE_PLUGGED_IN, String.valueOf(
+                        BatteryManager.BATTERY_PLUGGED_AC | BatteryManager.BATTERY_PLUGGED_USB | BatteryManager.BATTERY_PLUGGED_WIRELESS));
+                IntentFilter home = new IntentFilter(Intent.ACTION_MAIN);
+                home.addCategory(Intent.CATEGORY_HOME);
+                home.addCategory(Intent.CATEGORY_DEFAULT);
+                d.addPersistentPreferredActivity(a, home, new ComponentName(this, MainActivity.class));
+            } catch (Exception ignored) { }
+        }
         try { startLockTask(); } catch (Exception e) {
             Toast.makeText(this, "Kiosk lock not available on this device", Toast.LENGTH_LONG).show();
         }
@@ -172,11 +207,26 @@ public class MainActivity extends Activity {
 
     private void exitKiosk() {
         try { stopLockTask(); } catch (Exception ignored) { }
+        if (isOwner()) {
+            DevicePolicyManager d = dpm();
+            ComponentName a = admin();
+            try {
+                d.setStatusBarDisabled(a, false);
+                d.setKeyguardDisabled(a, false);
+                d.clearPackagePersistentPreferredActivities(a, getPackageName());
+            } catch (Exception ignored) { }
+        }
     }
 
     private boolean inKiosk() {
         ActivityManager am = getSystemService(ActivityManager.class);
         return am != null && am.getLockTaskModeState() != ActivityManager.LOCK_TASK_MODE_NONE;
+    }
+
+    /** Remote / MENU key: ask the web app for the staff PIN first. */
+    private void openStaffFromKey() {
+        if (pageFailed) { if (!inKiosk()) showSettings(); return; }
+        web.evaluateJavascript("window.__edtOpenStaff ? (window.__edtOpenStaff(), 1) : 0", r -> { if ("0".equals(r) && !inKiosk()) showSettings(); });
     }
 
     /** Called from the web app (window.EDTApp). */
@@ -185,9 +235,10 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void openSettings() { runOnUiThread(MainActivity.this::showSettings); }
         @JavascriptInterface public boolean isKiosk() { return inKiosk(); }
         @JavascriptInterface public int appVersionCode() { return BuildConfig.VERSION_CODE; }
+        @JavascriptInterface public boolean isDeviceOwner() { return isOwner(); }
         /** Downloads the newest app build from our site and asks Android to install it. */
         @JavascriptInterface public void installUpdate(String url) {
-            runOnUiThread(() -> { if (inKiosk()) exitKiosk(); Updater.install(MainActivity.this, url); });
+            runOnUiThread(() -> { if (inKiosk() && !isOwner()) exitKiosk(); Updater.install(MainActivity.this, url, isOwner()); });
         }
     }
 
@@ -211,14 +262,14 @@ public class MainActivity extends Activity {
     public boolean dispatchKeyEvent(KeyEvent e) {
         int code = e.getKeyCode();
         if (code == KeyEvent.KEYCODE_MENU || code == KeyEvent.KEYCODE_SETTINGS) {
-            if (e.getAction() == KeyEvent.ACTION_UP) showSettings();
+            if (e.getAction() == KeyEvent.ACTION_UP) openStaffFromKey();
             return true;
         }
         if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) {
             if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) okDownAt = System.currentTimeMillis();
             if (e.getAction() == KeyEvent.ACTION_DOWN && okDownAt > 0 && System.currentTimeMillis() - okDownAt > 2000) {
                 okDownAt = 0;
-                showSettings();
+                openStaffFromKey();
                 return true;
             }
         }
@@ -242,7 +293,7 @@ public class MainActivity extends Activity {
 
         Switch kiosk = new Switch(this);
         kiosk.setText("Kiosk lock (customers can't leave the app)");
-        kiosk.setChecked(prefs.getBoolean("kiosk", false));
+        kiosk.setChecked(prefs.getBoolean("kiosk", isOwner()));
         box.addView(kiosk);
 
         Switch autostart = new Switch(this);
@@ -251,7 +302,7 @@ public class MainActivity extends Activity {
         box.addView(autostart);
 
         TextView ver = new TextView(this);
-        ver.setText("\nApp " + BuildConfig.VERSION_NAME + " · content and updates come from the dashboard");
+        ver.setText("\nApp " + BuildConfig.VERSION_NAME + (isOwner() ? " · locked kiosk (device owner)" : " · screen pinning") + " · content and updates come from the dashboard");
         ver.setAlpha(0.6f);
         box.addView(ver);
 
@@ -262,7 +313,20 @@ public class MainActivity extends Activity {
                     prefs.edit().putBoolean("kiosk", kiosk.isChecked()).putBoolean("autostart", autostart.isChecked()).apply();
                     if (kiosk.isChecked()) enterKiosk(); else exitKiosk();
                 })
-                .setNeutralButton("Reload", (d, w) -> loadApp())
+                .setNeutralButton(isOwner() ? "Release device" : "Reload", (d, w) -> {
+                    if (!isOwner()) { loadApp(); return; }
+                    new AlertDialog.Builder(this)
+                            .setTitle("Release this device?")
+                            .setMessage("Turns off the locked kiosk so the app can be uninstalled or the tablet used normally. Set it up again with adb.")
+                            .setPositiveButton("Release", (d2, w2) -> {
+                                prefs.edit().putBoolean("kiosk", false).apply();
+                                exitKiosk();
+                                try { dpm().clearDeviceOwnerApp(getPackageName()); } catch (Exception ignored) { }
+                                Toast.makeText(this, "Released", Toast.LENGTH_LONG).show();
+                            })
+                            .setNegativeButton("Cancel", null)
+                            .show();
+                })
                 .setNegativeButton("Cancel", null)
                 .show();
     }

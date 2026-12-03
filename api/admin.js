@@ -7,7 +7,7 @@
 //   rotateBoothKey { deviceId }                       → old phone-booth QR stops working
 //   deleteDevice   { deviceId }                       → device forgets itself and shows a new code
 //   shopifySync    {}                                  → pull products from the Shopify store
-import { db, handler, must, check, normalizeCode, broadcast, toDevice, randomKey, HttpError, staffEmail } from './_lib/server.js';
+import { db, handler, must, check, normalizeCode, broadcast, toDevice, randomKey, HttpError, staffEmail, pinHash } from './_lib/server.js';
 import { TV_DEFAULTS, TABLET_DEFAULTS } from '../src/lib/displayDefaults.js';
 
 const SHOP = (process.env.SHOPIFY_STORE_URL || 'https://edtworld.com').replace(/\/+$/, '');
@@ -69,6 +69,23 @@ export default handler(async (req, body) => {
     }
 
     case 'shopifySync': return shopifySync();
+
+    case 'savePromoter': {
+      const name = String(body.name || '').trim().slice(0, 60);
+      must(name, 400, 'Enter a name');
+      const pin = body.pin ? String(body.pin) : '';
+      must(!pin || /^\d{4}$/.test(pin), 400, 'The PIN must be 4 digits');
+      const fields = { name, phone: String(body.phone || '').replace(/[^\d+ ]/g, '').slice(0, 16) || null, store_id: body.storeId || null, shift_start: /^\d{2}:\d{2}$/.test(body.shiftStart || '') ? body.shiftStart : null, active: body.active !== false };
+      if (body.id) {
+        if (pin) fields.pin_hash = pinHash(body.id, pin);
+        check(await sb.from('promoters').update(fields).eq('id', body.id), 'Promoter');
+        return { id: body.id };
+      }
+      must(pin, 400, 'Set a 4-digit PIN');
+      const row = check(await sb.from('promoters').insert({ ...fields, pin_hash: 'pending' }).select('id').single(), 'Promoter');
+      check(await sb.from('promoters').update({ pin_hash: pinHash(row.id, pin) }).eq('id', row.id), 'Promoter');
+      return { id: row.id };
+    }
 
     default: throw new HttpError(400, 'Unknown action');
   }

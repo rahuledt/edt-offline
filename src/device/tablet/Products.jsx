@@ -149,7 +149,7 @@ export function ProductVideos({ product: p, library, tv, go, openProduct, playOn
 // Big vertical player with play/pause + sound.
 function Player({ video, onEnded, style }) {
   const [playing, setPlaying] = useState(true);
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(true); // muted by default; tap the speaker for sound
   const [prog, setProg] = useState(0);
   useEffect(() => { setPlaying(true); setProg(0); }, [video.id]);
   return (

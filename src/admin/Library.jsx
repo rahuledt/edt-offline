@@ -1,11 +1,12 @@
 // D03/D04 · Video library — Instagram, website and uploads in one place.
 // Select videos → add to a loop, tag a product, hide on tablets, remove.
 import React, { useMemo, useRef, useState } from 'react';
-import { Upload, Instagram, Globe, Link2, Check, Plus, Trash2, EyeOff, Eye, Tag as TagIcon, X, ExternalLink, Film } from 'lucide-react';
+import { Upload, Instagram, Globe, Link2, Check, Plus, Trash2, EyeOff, Eye, Tag as TagIcon, X, ExternalLink, Film, Store as StoreIcon } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient.js';
 import { C, MONO, Data, Text, Btn, Chip, Eyebrow, Tag, Toggle } from '../ui/kit.jsx';
 import { PageHead, Field, Input, Select, Sheet, Notice, Empty } from './dui.jsx';
 import { libraryApi, must, notifyDevices } from './api.js';
+import { canvasToWebp, extFor } from '../lib/webp.js';
 
 const MAX_MB = 50;
 const SOURCES = [['all', 'All', Film], ['instagram', 'Instagram', Instagram], ['website', 'Website', Globe], ['upload', 'Uploads', Upload]];
@@ -27,7 +28,7 @@ function probe(file) {
         const scale = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight));
         const c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * scale); c.height = Math.round(v.videoHeight * scale);
         c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
-        c.toBlob((b) => done({ w: v.videoWidth, h: v.videoHeight, duration: v.duration, poster: b }), 'image/jpeg', 0.8);
+        canvasToWebp(c, 0.8).then((b) => done({ w: v.videoWidth, h: v.videoHeight, duration: v.duration, poster: b }), () => done({ w: v.videoWidth, h: v.videoHeight, duration: v.duration }));
       } catch { done({ w: v.videoWidth, h: v.videoHeight, duration: v.duration }); }
     };
     v.onerror = () => done({});
@@ -45,8 +46,9 @@ export async function uploadVideo(file, productIds = []) {
   if (up.error) throw new Error(`${file.name}: ${up.error.message}`);
   let thumb = null;
   if (meta.poster) {
-    const t = await supabase.storage.from('media').upload(`${base}.jpg`, meta.poster, { contentType: 'image/jpeg', cacheControl: '31536000' });
-    if (!t.error) thumb = supabase.storage.from('media').getPublicUrl(`${base}.jpg`).data.publicUrl;
+    const tp = `${base}.${extFor(meta.poster)}`;
+    const t = await supabase.storage.from('media').upload(tp, meta.poster, { contentType: meta.poster.type, cacheControl: '31536000' });
+    if (!t.error) thumb = supabase.storage.from('media').getPublicUrl(tp).data.publicUrl;
   }
   const url = supabase.storage.from('media').getPublicUrl(`${base}${ext}`).data.publicUrl;
   return must(await supabase.from('media').insert({
@@ -58,6 +60,7 @@ export async function uploadVideo(file, productIds = []) {
 export default function Library({ data, reload, go }) {
   const [source, setSource] = useState('all');
   const [prod, setProd] = useState('all'); // product id | 'untagged' | 'hidden' | 'all'
+  const [storeF, setStoreF] = useState('all'); // which store's screens
   const [sel, setSel] = useState(new Set());
   const [sheet, setSheet] = useState(null); // 'instagram' | 'website' | 'link' | 'loop' | 'tag' | { video }
   const [busy, setBusy] = useState('');
@@ -70,7 +73,8 @@ export default function Library({ data, reload, go }) {
   const tagged = useMemo(() => { const s = new Map(); for (const v of videos) for (const p of v.product_ids || []) s.set(p, (s.get(p) || 0) + 1); return s; }, [videos]);
   const count = (src) => videos.filter((v) => src === 'all' || (src === 'upload' ? ['upload', 'link'].includes(v.source) : v.source === src)).length;
   const shown = videos.filter((v) => (source === 'all' || (source === 'upload' ? ['upload', 'link'].includes(v.source) : v.source === source))
-    && (prod === 'all' ? !v.hidden : prod === 'hidden' ? v.hidden : prod === 'untagged' ? !(v.product_ids || []).length : (v.product_ids || []).includes(prod)));
+    && (prod === 'all' ? !v.hidden : prod === 'hidden' ? v.hidden : prod === 'untagged' ? !(v.product_ids || []).length : (v.product_ids || []).includes(prod))
+    && (storeF === 'all' || !(v.store_ids || []).length || v.store_ids.includes(storeF)));
   const toggle = (id) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const done = async (text) => { setMsg({ text }); setSel(new Set()); await reload(['media', 'loops']); notifyDevices(); setTimeout(() => setMsg(null), 4000); };
 
@@ -88,7 +92,7 @@ export default function Library({ data, reload, go }) {
   const removeSel = async () => {
     const rows = videos.filter((v) => sel.has(v.id));
     if (!window.confirm(`Remove ${rows.length} video${rows.length > 1 ? 's' : ''} from the library?`)) return;
-    const paths = rows.flatMap((r) => [r.storage_path, r.storage_path?.replace(/\.[a-z0-9]+$/i, '.jpg')]).filter(Boolean);
+    const paths = rows.flatMap((r) => [r.storage_path, r.storage_path?.replace(/\.[a-z0-9]+$/i, '.jpg'), r.storage_path?.replace(/\.[a-z0-9]+$/i, '.webp')]).filter(Boolean);
     if (paths.length) await supabase.storage.from('media').remove(paths);
     for (const l of data.loops) {
       const keep = (l.video_ids || []).filter((id) => !sel.has(id));
@@ -125,6 +129,13 @@ export default function Library({ data, reload, go }) {
         <Chip on={prod === 'untagged'} onClick={() => setProd('untagged')}>{`Untagged · ${videos.filter((v) => !(v.product_ids || []).length).length}`}</Chip>
         <Chip on={prod === 'hidden'} onClick={() => setProd('hidden')}>{`Hidden · ${videos.filter((v) => v.hidden).length}`}</Chip>
       </div>
+      {data.stores.length > 0 && (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: -12 }}>
+          <Data size={10} style={{ marginRight: 4 }}>Shows in</Data>
+          <Chip on={storeF === 'all'} onClick={() => setStoreF('all')}>Every store</Chip>
+          {data.stores.map((st) => <Chip key={st.id} on={storeF === st.id} onClick={() => setStoreF(st.id)}>{st.name}</Chip>)}
+        </div>
+      )}
       {busy && <Notice>{busy}</Notice>}
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
 
@@ -152,7 +163,7 @@ export default function Library({ data, reload, go }) {
                 <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', minHeight: 20 }}>
                   {tags.length ? tags.slice(0, 2).map((p) => <Tag key={p.id} cat={catOf(p)} h={18}>{ptitle(p).split(' ')[0]}</Tag>) : <Data size={10} color={C.or}>Untagged</Data>}
                 </div>
-                <Data size={10}>{[v.credit, loopsUsing.get(v.id) ? `${loopsUsing.get(v.id)} loop${loopsUsing.get(v.id) > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ') || ' '}</Data>
+                <Data size={10}>{[(v.store_ids || []).length ? `Only ${(v.store_ids || []).map((id) => data.stores.find((st) => st.id === id)?.name).filter(Boolean).join(', ')}` : null, v.credit, loopsUsing.get(v.id) ? `${loopsUsing.get(v.id)} loop${loopsUsing.get(v.id) > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ') || ' '}</Data>
               </div>
             );
           })}
@@ -165,6 +176,7 @@ export default function Library({ data, reload, go }) {
           <span style={{ width: 1, height: 24, background: '#3A3A36' }} />
           <Btn kind="white" h={40} icon={<Plus size={14} />} onClick={() => setSheet('loop')}>Add to loop</Btn>
           <Btn kind="ondark" h={40} icon={<TagIcon size={14} />} onClick={() => setSheet('tag')}>Tag product</Btn>
+          {data.stores.length > 0 && <Btn kind="ondark" h={40} icon={<StoreIcon size={14} />} onClick={() => setSheet('stores')}>Stores</Btn>}
           {prod === 'hidden' ? <Btn kind="ondark" h={40} icon={<Eye size={14} />} onClick={() => setHidden(false)}>Show</Btn> : <Btn kind="ondark" h={40} icon={<EyeOff size={14} />} onClick={() => setHidden(true)}>Hide</Btn>}
           <Btn kind="ondark" h={40} icon={<Trash2 size={14} />} onClick={removeSel}>Remove</Btn>
           <button type="button" aria-label="Clear selection" onClick={() => setSel(new Set())} style={{ background: 'transparent', border: 0, cursor: 'pointer', padding: 4 }}><X size={18} color={C.dune} /></button>
@@ -175,8 +187,9 @@ export default function Library({ data, reload, go }) {
       {sheet === 'website' && <WebsiteSheet products={data.products} onClose={() => setSheet(null)} onDone={done} />}
       {sheet === 'link' && <LinkSheet products={data.products} onClose={() => setSheet(null)} onDone={done} />}
       {sheet === 'loop' && <AddToLoopSheet loops={data.loops} ids={[...sel]} onClose={() => setSheet(null)} onDone={done} go={go} />}
+      {sheet === 'stores' && <StoresSheet stores={data.stores} rows={videos.filter((v) => sel.has(v.id))} onClose={() => setSheet(null)} onDone={done} />}
       {sheet === 'tag' && <TagSheet products={data.products} rows={videos.filter((v) => sel.has(v.id))} onClose={() => setSheet(null)} onDone={done} />}
-      {sheet?.video && <VideoSheet video={sheet.video} products={data.products} onClose={() => setSheet(null)} onDone={done} />}
+      {sheet?.video && <VideoSheet video={sheet.video} products={data.products} stores={data.stores} onClose={() => setSheet(null)} onDone={done} />}
     </>
   );
 }
@@ -357,6 +370,28 @@ function AddToLoopSheet({ loops, ids, onClose, onDone, go }) {
   );
 }
 
+function StorePicker({ stores, value, onChange }) {
+  return (
+    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+      <Chip on={!value.length} onClick={() => onChange([])}>Every store</Chip>
+      {stores.map((st) => { const on = value.includes(st.id); return <Chip key={st.id} on={on} onClick={() => onChange(on ? value.filter((x) => x !== st.id) : [...value, st.id])}>{st.name}</Chip>; })}
+    </div>
+  );
+}
+
+function StoresSheet({ stores, rows, onClose, onDone }) {
+  const [ids, setIds] = useState(rows.length ? (rows[0].store_ids || []) : []);
+  const save = async () => { must(await supabase.from('media').update({ store_ids: ids }).in('id', rows.map((r) => r.id))); await onDone(ids.length ? 'Limited to the chosen stores' : 'Shows in every store'); onClose(); };
+  return (
+    <Sheet title="Which stores show these?" eyebrow={`${rows.length} videos`} onClose={onClose} width={600} footer={<><Btn kind="light" onClick={onClose}>Cancel</Btn><Btn kind="dark" onClick={save}>Save</Btn></>}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <StorePicker stores={stores} value={ids} onChange={setIds} />
+        <Text size={13} color={C.clay}>Videos limited to some stores only appear on those stores’ tablets and TVs — in Watch, on products and in loops. To pick exactly what one tablet or TV plays, give it its own loop (Loops → Plays on).</Text>
+      </div>
+    </Sheet>
+  );
+}
+
 function TagSheet({ products, rows, onClose, onDone }) {
   const common = rows.length ? (rows[0].product_ids || []).filter((id) => rows.every((r) => (r.product_ids || []).includes(id))) : [];
   const [ids, setIds] = useState(common);
@@ -379,11 +414,12 @@ function TagSheet({ products, rows, onClose, onDone }) {
   );
 }
 
-function VideoSheet({ video: v, products, onClose, onDone }) {
+function VideoSheet({ video: v, products, stores, onClose, onDone }) {
   const [name, setName] = useState(v.name || '');
+  const [storeIds, setStoreIds] = useState(v.store_ids || []);
   const [ids, setIds] = useState(v.product_ids || []);
   const [hidden, setHidden] = useState(Boolean(v.hidden));
-  const save = async () => { must(await supabase.from('media').update({ name, product_ids: ids, hidden }).eq('id', v.id)); await onDone('Saved'); onClose(); };
+  const save = async () => { must(await supabase.from('media').update({ name, product_ids: ids, hidden, store_ids: storeIds }).eq('id', v.id)); await onDone('Saved'); onClose(); };
   return (
     <Sheet title={v.name || 'Video'} eyebrow={`${v.source} · ${v.credit || ''}`} onClose={onClose} width={820} footer={<><Btn kind="dark" onClick={save}>Save</Btn></>}>
       <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
@@ -391,6 +427,7 @@ function VideoSheet({ video: v, products, onClose, onDone }) {
         <div style={{ flex: '1 1 300px', display: 'flex', flexDirection: 'column', gap: 16 }}>
           <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
           <Field label="Products"><ProductPicker products={products} value={ids} onChange={setIds} /></Field>
+          {stores.length > 0 && <Field label="Shows in"><StorePicker stores={stores} value={storeIds} onChange={setStoreIds} /></Field>}
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}><div style={{ flex: 1 }}><Text size={15}>Hide on tablets and TVs</Text><Data size={10}>Keeps it in the library</Data></div><Toggle on={hidden} onChange={setHidden} label="Hidden" /></div>
           {v.caption && <Text size={13} color={C.clay} lh={1.5}>{v.caption}</Text>}
           {v.permalink && <a href={v.permalink} target="_blank" rel="noreferrer" style={{ ...MONO, fontSize: 11, color: C.ch, textTransform: 'uppercase', display: 'inline-flex', gap: 6, alignItems: 'center' }}><ExternalLink size={13} />Open on Instagram</a>}

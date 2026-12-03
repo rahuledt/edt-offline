@@ -13,6 +13,7 @@ import { ProductGrid, ProductDetail, ProductVideos, Watch } from './Products.jsx
 import HairTest from './HairTest.jsx';
 import Booth from './Booth.jsx';
 import StaffPanel from './Staff.jsx';
+import Attendance from './Attendance.jsx';
 import { TopBar } from './chrome.jsx';
 import { resolveAppearance } from '../../lib/appearance.js';
 
@@ -28,6 +29,7 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
   const [route, setRoute] = useState({ view: 'attract' });
   const [toast, setToast] = useState('');
   const [busyFlow, setBusyFlow] = useState(false); // hair analysis / portrait painting
+  const [team, setTeam] = useState(false); // promoter check-in screen
   const lastTouch = useRef(Date.now());
   const tvProductRef = useRef(null);
 
@@ -59,13 +61,13 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
     const touch = () => { lastTouch.current = Date.now(); };
     window.addEventListener('pointerdown', touch, true);
     const t = setInterval(() => {
-      if (busyFlow || staffOpen) { lastTouch.current = Date.now(); return; }
+      if (busyFlow || staffOpen || team) { lastTouch.current = Date.now(); return; }
       if (route.view !== 'attract' && Date.now() - lastTouch.current > config.idleSeconds * 1000) {
         clearTv(); setRoute({ view: 'attract' });
       }
     }, 2000);
     return () => { window.removeEventListener('pointerdown', touch, true); clearInterval(t); };
-  }, [route.view, config.idleSeconds, busyFlow, staffOpen, clearTv]);
+  }, [route.view, config.idleSeconds, busyFlow, staffOpen, team, clearTv]);
 
   useEffect(() => {
     reportStatus({ view: route.view, product: route.product?.title || null, linkedTv: tv?.name || null });
@@ -85,14 +87,19 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
   const featured = featureActive(config.feature) ? productById.get(config.feature.productId) : null;
 
   // Hidden staff gesture: hold the top-left corner (over the logo) for 3 s.
+  // Hidden team check-in: hold the top-right corner for 3 s.
   const holdT = useRef(null);
-  const holdDown = (e) => { clearTimeout(holdT.current); if (e.clientX < 160 && e.clientY < 80) holdT.current = setTimeout(openStaff, 3000); };
+  const holdDown = (e) => {
+    clearTimeout(holdT.current);
+    if (e.clientX < 160 && e.clientY < 80) holdT.current = setTimeout(openStaff, 3000);
+    else if (e.clientX > window.innerWidth - 160 && e.clientY < 80) holdT.current = setTimeout(() => setTeam(true), 3000);
+  };
   const holdUp = () => clearTimeout(holdT.current);
   const ctx = { products, library, productById, tv, go, openProduct, showOnTv, clearTv, playOnTv, say, config, store, look };
 
   let body;
   switch (route.view) {
-    case 'attract': body = <Attract videos={attract.videos} productById={productById} featured={featured} look={look} onTouch={() => go('home')} />; break;
+    case 'attract': body = <Attract videos={attract.videos} productById={productById} featured={featured} look={look} onTouch={() => go(config.startScreen && config.startScreen !== 'menu' && m[config.startScreen] ? config.startScreen : 'home')} />; break;
     case 'products': body = <ProductGrid {...ctx} category={route.category || 'all'} />; break;
     case 'product': body = <ProductDetail {...ctx} product={route.product} tab={route.tab} />; break;
     case 'videos': body = <ProductVideos {...ctx} product={route.product} start={route.video} />; break;
@@ -106,6 +113,7 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
     <div onPointerDownCapture={holdDown} onPointerUpCapture={holdUp} onPointerCancelCapture={holdUp} style={{ position: 'absolute', inset: 0, background: C.wh, color: C.ch, overflow: 'hidden' }}>
       <KitStyle />
       <div key={route.view + (route.product?.id || '')} className="edt-fade" style={{ position: 'absolute', inset: 0 }}>{body}</div>
+      {team && <Attendance api={api} onClose={() => setTeam(false)} />}
       {staffOpen && <StaffPanel bundle={bundle} api={api} onClose={closeStaff} refresh={refresh} say={say} />}
       {toast && (
         <div className="edt-in" style={{ position: 'absolute', left: '50%', bottom: 28, transform: 'translateX(-50%)', zIndex: 60, background: C.ch, color: C.wh, padding: '14px 20px', ...MONO, fontSize: 13, textTransform: 'uppercase' }}>{toast}</div>
