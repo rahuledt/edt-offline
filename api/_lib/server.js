@@ -286,7 +286,14 @@ export function parseReviews(html, handle) {
       }
     } catch { /* ignore */ }
   }
-  // 3. Loox / Judge.me badges
+  // 3. Loox's own product schema object in a page script
+  if (out.rating == null) {
+    const i = html.indexOf('productLdJsonSchema');
+    const seg = i >= 0 ? html.slice(i, i + 1500) : '';
+    const r = seg.match(/"ratingValue"\s*:\s*"?([\d.]+)/)?.[1]; const n = seg.match(/"(?:reviewCount|ratingCount)"\s*:\s*"?(\d+)/)?.[1];
+    if (r) { out.rating = Number(r); out.count = n ? Number(n) : null; }
+  }
+  // 4. Loox / Judge.me badges
   if (out.rating == null) {
     const lx = html.match(/class=["'][^"']*loox-rating[^"']*["'][^>]*>/i)?.[0] || '';
     const r = lx.match(/data-rating=["']([\d.]+)/)?.[1]; const n = lx.match(/data-raters=["'](\d+)/)?.[1];

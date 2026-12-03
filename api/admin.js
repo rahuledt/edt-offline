@@ -142,7 +142,8 @@ async function syncReviews() {
         const got = parseReviews(await r.text(), p.handle);
         if (got.rating == null && !got.reviews.length) continue;
         withRating++;
-        await db().from('products').update({ sh_rating: got.rating, sh_review_count: got.count, sh_reviews: got.reviews }).eq('id', p.id);
+        // Featured review texts only replace what we have when the page carries them.
+        await db().from('products').update({ sh_rating: got.rating, sh_review_count: got.count, ...(got.reviews.length ? { sh_reviews: got.reviews } : {}) }).eq('id', p.id);
       } catch { /* skip this product */ }
     }
   };
