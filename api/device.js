@@ -10,6 +10,7 @@ import {
   db, handler, must, check, sha256, pairCode, loadDevice, loadCatalog, contentRev,
   channelFor, broadcast, toDevice, storePortrait, APP_ORIGIN, HttpError, STAFF_PIN,
 } from './_lib/server.js';
+import { resolveAppearance } from '../src/lib/appearance.js';
 
 const TABLET_COMMANDS = new Set(['showProduct', 'closeProduct', 'boothStatus', 'playVideo', 'stopVideo']);
 const TV_CONTROLS = new Set(['next', 'prev', 'pause', 'play']);
@@ -47,19 +48,22 @@ async function register({ secret }) {
 
 async function bundle(req, d) {
   const sb = db();
-  const [rev, store] = await Promise.all([
+  const [rev, store, settings] = await Promise.all([
     contentRev(),
-    d.store_id ? sb.from('stores').select('id, name, city').eq('id', d.store_id).maybeSingle() : Promise.resolve({ data: null }),
+    d.store_id ? sb.from('stores').select('id, name, city, appearance').eq('id', d.store_id).maybeSingle() : Promise.resolve({ data: null }),
+    sb.from('app_settings').select('appearance').eq('id', 1).maybeSingle(),
   ]);
+  const appearance = resolveAppearance(settings.data?.appearance, store.data?.appearance, store.data?.name);
 
   const base = {
     rev: `${d.config_rev}|${rev}`,
     channel: channelFor(d),
     device: {
       id: d.id, claimed: d.claimed, pairCode: d.pair_code, name: d.name, role: d.role,
-      store: store.data || null,
+      store: store.data ? { id: store.data.id, name: store.data.name, city: store.data.city } : null,
     },
     config: d.config || {},
+    appearance,
   };
   if (!d.claimed || !d.role) return base;
 

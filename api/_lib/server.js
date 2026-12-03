@@ -96,8 +96,10 @@ export const categoryOf = (title = '') => (/suki|dryer|hair/i.test(title) ? 'bea
 
 export function effectiveProduct(p, mediaById, videoIdsByProduct) {
   const video = p.video_id ? mediaById.get(p.video_id) : null;
-  const images = Array.isArray(p.sh_images) ? p.sh_images : [];
-  const image = p.image_url || p.sh_image || images[0] || null;
+  // Dashboard gallery (ordered, first = main) wins; otherwise the Shopify photos.
+  const gallery = Array.isArray(p.gallery) ? p.gallery.filter(Boolean) : [];
+  const images = gallery.length ? gallery : (Array.isArray(p.sh_images) ? p.sh_images : []);
+  const image = gallery[0] || p.image_url || p.sh_image || images[0] || null;
   const title = p.title || p.sh_title || 'Untitled';
   return {
     id: p.id,
@@ -108,7 +110,7 @@ export function effectiveProduct(p, mediaById, videoIdsByProduct) {
     price: num(p.price) ?? num(p.sh_price),
     compareAt: num(p.sh_compare_at),
     image,
-    images: [image, ...images.filter((u) => u !== image)].filter(Boolean).slice(0, 8),
+    images: [image, ...images.filter((u) => u !== image)].filter(Boolean).slice(0, 12),
     description: p.description || p.sh_description || '',
     bullets: Array.isArray(p.bullets) ? p.bullets.filter(Boolean) : [],
     video: video ? { id: video.id, url: video.url, name: video.name } : null,

@@ -5,6 +5,7 @@
 // POST { tv, k, action: 'portrait', imageBase64, mime }
 import { db, handler, must, broadcast, toDevice, storePortrait, HttpError } from './_lib/server.js';
 import crypto from 'node:crypto';
+import { resolveAppearance } from '../src/lib/appearance.js';
 
 const MIN_GAP_MS = 10000; // per TV, between phone portraits
 
@@ -20,9 +21,10 @@ async function tvFor(id, key) {
 export default handler(async (req, body) => {
   if (req.method === 'GET') {
     const tv = await tvFor(req.query.tv, req.query.k);
-    let storeName = null;
-    if (tv.store_id) storeName = (await db().from('stores').select('name').eq('id', tv.store_id).maybeSingle()).data?.name || null;
-    return { tvName: tv.name, storeName, online: tv.last_seen && Date.now() - Date.parse(tv.last_seen) < 3 * 60000 };
+    const store = tv.store_id ? (await db().from('stores').select('name, appearance').eq('id', tv.store_id).maybeSingle()).data : null;
+    const settings = (await db().from('app_settings').select('appearance').eq('id', 1).maybeSingle()).data;
+    const look = resolveAppearance(settings?.appearance, store?.appearance, store?.name);
+    return { tvName: tv.name, storeName: store?.name || null, online: tv.last_seen && Date.now() - Date.parse(tv.last_seen) < 3 * 60000, look: { wallpaper: look.wallpapers.booth, headline: look.texts.boothHeadline } };
   }
   must(req.method === 'POST', 405, 'GET or POST');
   const tv = await tvFor(body.tv, body.k);

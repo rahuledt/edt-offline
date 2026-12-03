@@ -95,12 +95,12 @@ export default function PhoneBooth() {
       {phase === 'ready' && (
         <>
           <div style={{ position: 'relative', height: '56dvh', minHeight: 360 }}>
-            <Img src="/brand/brand-17.jpg" style={{ position: 'absolute', inset: 0 }} pos="center 30%" />
+            <Img src={tv?.look?.wallpaper || '/brand/brand-17.jpg'} style={{ position: 'absolute', inset: 0 }} pos="center 30%" />
             <div style={{ position: 'absolute', left: 20, top: 20 }}><Wordmark height={16} color={C.wh} /></div>
           </div>
           <div style={{ flex: 1, padding: '24px 20px 28px', display: 'flex', flexDirection: 'column', gap: 14 }}>
             <Eyebrow color={C.or} size={12}>{tv?.storeName ? `Anime portrait · EDT ${tv.storeName}` : 'Anime portrait · EDT'}</Eyebrow>
-            <Display size={40}>Become an EDT<br />illustration.</Display>
+            <Display size={40} style={{ whiteSpace: 'pre-line' }}>{tv?.look?.headline || 'Become an EDT\nillustration.'}</Display>
             <Text size={15} color={C.clay} lh={1.45}>One photo, painted in about 15 seconds{tv ? ` — it can show on the store TV too` : ''}.</Text>
             {tvId && !tv && <Data color={tvError ? C.or : C.clay} size={11}>{tvError || 'Finding the screen…'}</Data>}
             <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>

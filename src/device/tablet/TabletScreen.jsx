@@ -14,6 +14,7 @@ import HairTest from './HairTest.jsx';
 import Booth from './Booth.jsx';
 import StaffPanel from './Staff.jsx';
 import { TopBar } from './chrome.jsx';
+import { resolveAppearance } from '../../lib/appearance.js';
 
 export default function TabletScreen({ bundle, reportStatus, setBusy, api, staffOpen, closeStaff, openStaff, refresh }) {
   const config = withTabletDefaults(bundle.config);
@@ -22,6 +23,7 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
   const tv = bundle.linkedTv;
   const store = bundle.device?.store;
   const m = config.modules;
+  const look = bundle.appearance || resolveAppearance({}, {}, store?.name);
 
   const [route, setRoute] = useState({ view: 'attract' });
   const [toast, setToast] = useState('');
@@ -86,11 +88,11 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
   const holdT = useRef(null);
   const holdDown = (e) => { clearTimeout(holdT.current); if (e.clientX < 160 && e.clientY < 80) holdT.current = setTimeout(openStaff, 3000); };
   const holdUp = () => clearTimeout(holdT.current);
-  const ctx = { products, library, productById, tv, go, openProduct, showOnTv, clearTv, playOnTv, say, config, store };
+  const ctx = { products, library, productById, tv, go, openProduct, showOnTv, clearTv, playOnTv, say, config, store, look };
 
   let body;
   switch (route.view) {
-    case 'attract': body = <Attract videos={attract.videos} productById={productById} featured={featured} onTouch={() => go('home')} />; break;
+    case 'attract': body = <Attract videos={attract.videos} productById={productById} featured={featured} look={look} onTouch={() => go('home')} />; break;
     case 'products': body = <ProductGrid {...ctx} category={route.category || 'all'} />; break;
     case 'product': body = <ProductDetail {...ctx} product={route.product} tab={route.tab} />; break;
     case 'videos': body = <ProductVideos {...ctx} product={route.product} start={route.video} />; break;
@@ -113,7 +115,7 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
 }
 
 // ---------- attract loop (T01) ----------
-function Attract({ videos, productById, featured, onTouch }) {
+export function Attract({ videos, productById, featured, look, onTouch }) {
   const [i, setI] = useState(0);
   const n = videos.length;
   const trio = n ? [0, 1, 2].map((k) => videos[(i + k) % n]) : [];
@@ -126,7 +128,7 @@ function Attract({ videos, productById, featured, onTouch }) {
     return () => clearInterval(t);
   }, [n]);
 
-  const headline = featured ? featured.title : 'Real homes.\nReal people.';
+  const headline = featured ? featured.title : look.texts.attractHeadline;
   return (
     <div onPointerDown={onTouch} style={{ position: 'absolute', inset: 0, background: C.ch, cursor: 'pointer' }}>
       {n ? (
@@ -136,7 +138,7 @@ function Attract({ videos, productById, featured, onTouch }) {
           ))}
         </div>
       ) : (
-        <Img src="/brand/brand-03.jpg" style={{ position: 'absolute', inset: 0 }} />
+        <Img src={look.wallpapers.attract} style={{ position: 'absolute', inset: 0 }} />
       )}
       <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(19,19,19,.92) 0%, rgba(19,19,19,.2) 45%, rgba(19,19,19,0) 70%)' }} />
       <div style={{ position: 'absolute', top: 32, left: 32 }}><Wordmark height={20} color={C.wh} /></div>
@@ -148,7 +150,7 @@ function Attract({ videos, productById, featured, onTouch }) {
           {center?.credit && <Data color={C.dune} size={12}>{center.credit}</Data>}
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 14 }}>
-          <Bar h={44}>Touch to explore</Bar>
+          <Bar h={44}>{look.texts.attractCta}</Bar>
           {n > 1 && (
             <div style={{ display: 'flex', gap: 6 }}>
               {Array.from({ length: Math.min(n, 6) }, (_, k) => <span key={k} style={{ width: k === i % Math.min(n, 6) ? 28 : 10, height: 3, background: k === i % Math.min(n, 6) ? C.wh : '#5A5A54', transition: 'width .3s' }} />)}
@@ -161,21 +163,21 @@ function Attract({ videos, productById, featured, onTouch }) {
 }
 
 // ---------- home (T02) ----------
-function Home({ modules, go, tv, products, library, store, featured }) {
+export function Home({ modules, go, tv, products, library, store, featured, look }) {
   const items = [
     modules.products && { id: 'products', title: 'Products', sub: `${products.length} on display · prices, details, videos`, icon: LayoutGrid },
     modules.watch && { id: 'watch', title: 'Watch', sub: `${library.length} videos from people who own them`, icon: Clapperboard },
     modules.hair && { id: 'hair', title: 'SUKI hair test', sub: '3 minutes · with the scope', icon: ScanSearch, accent: C.lime },
     modules.booth && { id: 'booth', title: 'Anime portrait', sub: 'Become an EDT illustration', icon: Camera },
   ].filter(Boolean);
-  const hero = featured?.image ? sized(featured.image, 1200) : '/brand/brand-03.jpg';
+  const hero = featured?.image ? sized(featured.image, 1200) : look.wallpapers.home;
   return (
     <div style={{ position: 'absolute', inset: 0 }}>
       <TopBar tv={tv} />
       <div style={{ position: 'absolute', left: 32, top: 100, bottom: 32, width: 'calc(52% - 48px)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
         <div className="edt-in" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          <Eyebrow>{store?.name ? `EDT · ${store.name}` : 'EDT'}</Eyebrow>
-          <Display size={60}>Everyday,<br />made extraordinary.</Display>
+          {look.texts.homeEyebrow && <Eyebrow>{look.texts.homeEyebrow}</Eyebrow>}
+          <Display size={60} style={{ whiteSpace: 'pre-line' }}>{look.texts.homeHeadline}</Display>
         </div>
         <div style={{ borderBottom: `1px solid ${C.line}` }}>
           {items.map((it, k) => {

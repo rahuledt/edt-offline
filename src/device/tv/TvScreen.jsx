@@ -9,6 +9,7 @@ import { C, Stage, Badge, VTag, Eyebrow, Data, Display, Text, Bar, Tag, Img, QR,
 import { withTvDefaults, loopVideos, featureActive, inWindow, formatPrice, sized } from '../../lib/displayDefaults.js';
 import { syncCache } from '../../lib/mediaCache.js';
 import { Clip, creditOf } from '../media.jsx';
+import { resolveAppearance } from '../../lib/appearance.js';
 
 const PORTRAIT_MS = 14000;
 const HAIR_MS = 22000;
@@ -20,6 +21,7 @@ export default function TvScreen({ bundle, bus, reportStatus, setBusy }) {
   const library = bundle.library || [];
   const products = bundle.products || [];
   const productById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+  const look = bundle.appearance || resolveAppearance({}, {}, bundle.device?.store?.name);
 
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
@@ -129,10 +131,10 @@ export default function TvScreen({ bundle, bus, reportStatus, setBusy }) {
           playing={view === 'loop' && !paused} visible={view === 'loop'} config={config} featured={featureActive(config.feature)} onEnded={videos.length > 1 ? nextVideo : undefined} />
       )}
       {view === 'loop' && !current && <EmptyLoop />}
-      {view === 'product' && <ProductTakeover key={take.key} take={take} config={config} onDone={() => setTake(null)} />}
+      {view === 'product' && <ProductTakeover key={take.key} take={take} config={config} look={look} onDone={() => setTake(null)} />}
       {view === 'video' && <VideoTakeover key={take.key} take={take} config={config} onDone={() => setTake(null)} />}
-      {view === 'hair' && <HairTakeover key={take.key} routine={take.routine} />}
-      {view === 'booth' && <BoothIdle portraits={portraits} boothUrl={config.boothQr ? bundle.boothUrl : null} now={now} />}
+      {view === 'hair' && <HairTakeover key={take.key} routine={take.routine} look={look} />}
+      {view === 'booth' && <BoothIdle portraits={portraits} boothUrl={config.boothQr ? bundle.boothUrl : null} now={now} look={look} />}
       {view === 'painting' && <Painting state={booth.state} />}
       {view === 'portrait' && <PortraitReveal key={fresh.portrait.id} portrait={fresh.portrait} />}
       {view === 'standby' && <Standby until={config.standby?.to} />}
@@ -200,7 +202,7 @@ function EmptyLoop() {
 }
 
 // ---------- V02 product takeover ----------
-function ProductTakeover({ take, config, onDone }) {
+function ProductTakeover({ take, config, look, onDone }) {
   const p = take.product; const v = take.video;
   const name = p.title.replace(/\s+[-–|].*$/, '');
   return (
@@ -218,7 +220,7 @@ function ProductTakeover({ take, config, onDone }) {
           <Text size={48} weight={300} color={C.wh} lh={1}>{formatPrice(p.price)}</Text>
           {p.compareAt > p.price && <Text size={24} color={C.muteD} lh={1} style={{ textDecoration: 'line-through' }}>{formatPrice(p.compareAt)}</Text>}
         </div>
-        <Bar h={44}>Ask us to try it</Bar>
+        {look.texts.tvCta && <Bar h={44}>{look.texts.tvCta}</Bar>}
       </div>
     </div>
   );
@@ -247,10 +249,10 @@ function VideoTakeover({ take, config, onDone }) {
 }
 
 // ---------- V04 hair routine ----------
-function HairTakeover({ routine }) {
+function HairTakeover({ routine, look }) {
   return (
     <div className="edt-fade" style={{ position: 'absolute', inset: 0, background: C.ch }}>
-      <Img src="/brand/brand-01.jpg" style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 820 }} />
+      <Img src={look.wallpapers.hair} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 820 }} />
       <Halftone color="#2A2A27" fade="right" style={{ left: 0, top: 0, bottom: 0, width: 1200 }} />
       <div style={{ position: 'absolute', left: 120, top: 108, bottom: 108, width: 940, display: 'flex', flexDirection: 'column', gap: 22 }}>
         <Eyebrow color={C.lime} size={18}>SUKI · Care-Dry test · just now</Eyebrow>
@@ -271,18 +273,18 @@ function HairTakeover({ routine }) {
 }
 
 // ---------- V05 booth idle ----------
-function BoothIdle({ portraits, boothUrl, now }) {
+export function BoothIdle({ portraits, boothUrl, now, look }) {
   const p = portraits.length ? portraits[Math.floor(now / 8000) % portraits.length] : null;
   return (
     <div style={{ position: 'absolute', inset: 0 }}>
       {p ? <img key={p.id} src={p.url} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', animation: 'edt-reveal 1.1s ease' }} />
-        : <Img src="/brand/brand-17.jpg" style={{ position: 'absolute', inset: 0 }} />}
+        : <Img src={look.wallpapers.booth} style={{ position: 'absolute', inset: 0 }} />}
       <div style={{ position: 'absolute', top: 56, right: 56 }}><Badge height={150} /></div>
       <div style={{ position: 'absolute', left: 0, bottom: 0, width: 880, background: C.star, padding: '64px 72px', boxSizing: 'border-box', display: 'flex', gap: 48, alignItems: 'center' }}>
         {boothUrl && <QR url={boothUrl} size={240} style={{ flex: 'none', padding: 6 }} />}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <Eyebrow size={16}>Anime portrait</Eyebrow>
-          <Display size={64}>Become an<br />EDT illustration.</Display>
+          <Display size={64} style={{ whiteSpace: 'pre-line' }}>{look.texts.boothHeadline}</Display>
           <Text size={22} color={C.clay} lh={1.35}>{boothUrl ? 'Scan with your phone, or use the counter tablet.' : 'Use the counter tablet.'}</Text>
         </div>
       </div>

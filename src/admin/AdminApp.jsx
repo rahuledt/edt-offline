@@ -4,7 +4,7 @@
 // (promoters use it as a remote).
 // ============================================================
 import React, { useCallback, useEffect, useState } from 'react';
-import { Home, Store, Film, Shuffle, Package, ScanSearch, Camera, LogOut, User } from 'lucide-react';
+import { Home, Store, Film, Shuffle, Package, ScanSearch, Camera, LogOut, User, Palette } from 'lucide-react';
 import { supabase, supabaseConfigured } from '../lib/supabaseClient.js';
 import { C, MONO, Wordmark, Eyebrow, Data, Display, Text, Btn, Img, KitStyle } from '../ui/kit.jsx';
 import { Field, Input, Notice } from './dui.jsx';
@@ -16,10 +16,11 @@ import Loops from './Loops.jsx';
 import Products from './Products.jsx';
 import HairTests from './HairTests.jsx';
 import Portraits from './Portraits.jsx';
+import Look from './Look.jsx';
 
 const NAV = [
   ['overview', 'Overview', Home], ['devices', 'Stores & screens', Store], ['library', 'Video library', Film],
-  ['loops', 'Loops', Shuffle], ['products', 'Products', Package], ['hair', 'Hair tests', ScanSearch], ['portraits', 'Portraits', Camera],
+  ['loops', 'Loops', Shuffle], ['products', 'Products', Package], ['look', 'Look & text', Palette], ['hair', 'Hair tests', ScanSearch], ['portraits', 'Portraits', Camera],
 ];
 
 export default function AdminApp() {
@@ -176,6 +177,7 @@ function Dashboard({ email }) {
             {tab === 'products' && <Products {...props} />}
             {tab === 'hair' && <HairTests {...props} />}
             {tab === 'portraits' && <Portraits {...props} />}
+            {tab === 'look' && <Look {...props} />}
           </div>
         )}
       </main>

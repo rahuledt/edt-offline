@@ -12,7 +12,7 @@ const hairApi = (action, extra) => deviceApi(action, loadIdentity(), extra, '/ap
 const SCOPE_KEY = 'edt-scope-camera';
 const SCOPE_HINT = /usb|uvc|scope|micro|endoscop|external|digital/i;
 
-export default function HairTest({ go, products, productById, tv, say, setBusyFlow }) {
+export default function HairTest({ go, products, productById, tv, say, setBusyFlow, look }) {
   const [step, setStep] = useState('intro'); // intro | q | scope | analysing | result | home
   const [qi, setQi] = useState(0);
   const [answers, setAnswers] = useState({});
@@ -33,7 +33,7 @@ export default function HairTest({ go, products, productById, tv, say, setBusyFl
     } finally { setBusyFlow(false); }
   }, [answers, shots, setBusyFlow]);
 
-  if (step === 'intro') return <Intro onStart={() => setStep('q')} go={go} />;
+  if (step === 'intro') return <Intro onStart={() => setStep('q')} go={go} look={look} />;
   if (step === 'q') {
     return (
       <Question q={QUESTIONS[qi]} index={qi} value={answers[QUESTIONS[qi].id]}
@@ -51,15 +51,15 @@ export default function HairTest({ go, products, productById, tv, say, setBusyFl
 }
 
 // ---------- T07 intro ----------
-function Intro({ onStart, go }) {
+export function Intro({ onStart, go, look }) {
   const steps = [['01', 'Seven quick questions', 'Your hair, your routine — 40 seconds'], ['02', 'Three close-ups', 'The scope looks at crown, hairline and temple'], ['03', 'Your SUKI routine', 'Attachment, mode and finish — yours to keep']];
   return (
     <div style={{ position: 'absolute', inset: 0, background: C.ch }}>
-      <Img src="/brand/brand-01.jpg" style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: '44%' }} />
+      <Img src={look?.wallpapers?.hair || '/brand/brand-01.jpg'} style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: '44%' }} />
       <TopBar dark showTv={false} left={<Back dark label="Home" onClick={() => go('home')} />} />
       <div className="edt-in" style={{ position: 'absolute', left: 'calc(44% + 64px)', right: 48, top: 104, bottom: 40, display: 'flex', flexDirection: 'column', gap: 22 }}>
         <Eyebrow color={C.lime}>SUKI · Care-Dry test</Eyebrow>
-        <Display size={50} color={C.wh}>Every hair is different.<br />So is the care.</Display>
+        <Display size={50} color={C.wh} style={{ whiteSpace: 'pre-line' }}>{look?.texts?.hairHeadline || 'Every hair is different.\nSo is the care.'}</Display>
         <div style={{ borderBottom: `1px solid ${C.lineD}` }}>
           {steps.map(([n, t, s]) => (
             <div key={n} style={{ display: 'flex', gap: 18, padding: '15px 0', borderTop: `1px solid ${C.lineD}`, alignItems: 'baseline' }}>

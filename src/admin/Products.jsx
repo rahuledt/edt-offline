@@ -1,11 +1,12 @@
 // D08 · Products — synced from edtworld.com (Shopify), with store overrides.
 import React, { useMemo, useState } from 'react';
-import { RefreshCw, Plus, Search, ArrowRight } from 'lucide-react';
+import { RefreshCw, Plus, Search, ArrowRight, ArrowRight as ArrowRightIcon, ArrowLeft, Star, X, Upload, RotateCcw } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient.js';
 import { C, Data, Text, Btn, Chip, Toggle, Tag, Img } from '../ui/kit.jsx';
 import { formatPrice, sized } from '../lib/displayDefaults.js';
 import { PageHead, Field, Input, TextArea, Select, Sheet, Notice, Empty } from './dui.jsx';
 import { adminApi, must, notifyDevices } from './api.js';
+import { uploadImage } from './images.js';
 
 const ptitle = (p) => p.title || p.sh_title || 'Untitled';
 const catOf = (p) => (/suki|dryer|hair/i.test(`${ptitle(p)} ${p.handle || ''}`) ? 'beauty' : 'kitchen');
@@ -57,10 +58,10 @@ export default function Products({ data, reload }) {
       ) : (
         <div>
           {list.map((p) => {
-            const overrides = ['title', 'tagline', 'price', 'image_url', 'description'].filter((k) => p[k] !== null && p[k] !== '').length + (p.bullets?.length ? 1 : 0);
+            const overrides = ['title', 'tagline', 'price', 'image_url', 'description'].filter((k) => p[k] !== null && p[k] !== '').length + (p.bullets?.length ? 1 : 0) + ((p.gallery || []).length ? 1 : 0);
             return (
               <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '10px 0', borderBottom: `1px solid ${C.line}`, flexWrap: 'wrap' }}>
-                <Img src={sized(p.image_url || p.sh_image, 160)} fit="contain" style={{ width: 56, height: 56, flex: 'none' }} />
+                <Img src={sized((p.gallery || [])[0] || p.image_url || p.sh_image, 160)} fit="contain" style={{ width: 56, height: 56, flex: 'none' }} />
                 <div onClick={() => setEditing(p.id)} style={{ flex: '1 1 220px', minWidth: 0, cursor: 'pointer' }}>
                   <Text size={15} weight={500} lh={1.2}>{ptitle(p)}</Text>
                   <Data size={10}>{[p.source === 'manual' ? 'Manual' : 'Shopify', overrides ? `${overrides} override${overrides > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ')}</Data>
@@ -84,9 +85,14 @@ function ProductSheet({ product: p, videos, onClose, reload }) {
   const [f, setF] = useState({ title: p.title || '', tagline: p.tagline || '', price: p.price ?? '', image_url: p.image_url || '', description: p.description || '', bullets: (p.bullets || []).join('\n'), sort: p.sort ?? 100, video_id: p.video_id || '', active: p.active });
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   const tagged = videos.filter((v) => (v.product_ids || []).includes(p.id));
+  const shopify = (Array.isArray(p.sh_images) && p.sh_images.length ? p.sh_images : [p.sh_image]).filter(Boolean);
+  const [gallery, setGallery] = useState((p.gallery || []).length ? p.gallery : (p.image_url ? [p.image_url, ...shopify.filter((u) => u !== p.image_url)] : shopify));
+  const [custom, setCustom] = useState((p.gallery || []).length > 0 || Boolean(p.image_url));
+  const edit = (g) => { setGallery(g); setCustom(true); };
   const save = async () => {
     must(await supabase.from('products').update({
-      title: f.title.trim() || null, tagline: f.tagline.trim() || null, price: f.price === '' ? null : Number(f.price), image_url: f.image_url.trim() || null,
+      title: f.title.trim() || null, tagline: f.tagline.trim() || null, price: f.price === '' ? null : Number(f.price), image_url: null,
+      gallery: custom ? gallery : [],
       description: f.description.trim() || null, bullets: f.bullets.split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 6), sort: Number(f.sort) || 100,
       video_id: f.video_id || null, active: f.active,
     }).eq('id', p.id));
@@ -98,6 +104,8 @@ function ProductSheet({ product: p, videos, onClose, reload }) {
       footer={<>{p.source === 'manual' && <Btn kind="light" onClick={remove}>Delete</Btn>}<Btn kind="dark" onClick={save}>Save</Btn></>}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}><div style={{ flex: 1 }}><Text size={15}>Show on tablets</Text><Data size={10}>Products and Watch</Data></div><Toggle on={f.active} onChange={(v) => setF((x) => ({ ...x, active: v }))} label="Active" /></div>
+        <Gallery gallery={gallery} shopify={shopify} custom={custom} productId={p.id} onChange={edit} onReset={() => { setGallery(shopify); setCustom(false); }}
+          preview={{ title: f.title || p.sh_title || 'Product', price: f.price === '' ? p.sh_price : Number(f.price), tagline: f.tagline }} />
         <Field label="Title" hint={p.sh_title ? `Website: ${p.sh_title}` : null}><Input value={f.title} onChange={set('title')} placeholder={p.sh_title || ''} /></Field>
         <Field label="Tagline" hint="One short line under the name, e.g. “The glass air fryer”"><Input value={f.tagline} onChange={set('tagline')} /></Field>
         <div style={{ display: 'flex', gap: 12 }}>
@@ -106,11 +114,80 @@ function ProductSheet({ product: p, videos, onClose, reload }) {
         </div>
         <Field label="Key points" hint="One per line, 3–4 lines. Shown as numbered points on the tablet."><TextArea value={f.bullets} onChange={set('bullets')} rows={4} /></Field>
         <Field label="Description" hint="Leave empty to use the website’s"><TextArea value={f.description} onChange={set('description')} rows={5} placeholder={(p.sh_description || '').slice(0, 200)} /></Field>
-        <Field label="Image link" hint="Leave empty to use the website photo"><Input value={f.image_url} onChange={set('image_url')} placeholder={p.sh_image || ''} /></Field>
         <Field label="Hero video on the TV" hint={`${tagged.length} videos are tagged with this product (Video library).`}>
           <Select value={f.video_id} onChange={set('video_id')}><option value="">First landscape tagged video</option>{tagged.map((v) => <option key={v.id} value={v.id}>{v.name || v.credit}</option>)}</Select>
         </Field>
       </div>
     </Sheet>
+  );
+}
+
+// Product photos: order them, pick the first, add your own, drop any.
+function Gallery({ gallery, shopify, custom, productId, onChange, onReset, preview }) {
+  const ref = React.useRef(null);
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  const move = (i, d) => { const n = [...gallery]; const j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; onChange(n); };
+  const first = (i) => onChange([gallery[i], ...gallery.filter((_, k) => k !== i)]);
+  const remove = (i) => onChange(gallery.filter((_, k) => k !== i));
+  const unused = shopify.filter((u) => !gallery.includes(u));
+  const add = async (files) => {
+    const list = [...files]; setErr('');
+    const urls = [];
+    for (const [i, file] of list.entries()) {
+      setBusy(`Uploading ${i + 1}/${list.length}…`);
+      try { urls.push(await uploadImage(file, `products/${productId}`)); } catch (e) { setErr(e.message); }
+    }
+    setBusy(''); if (urls.length) onChange([...gallery, ...urls]);
+  };
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: 18, borderBottom: `1px solid ${C.line}` }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <div><Data size={10}>Photos</Data><Text size={12} color={C.clay}>{custom ? 'Your order — the first photo is the main one everywhere.' : 'From the website. Reorder or upload to make your own.'}</Text></div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <input ref={ref} type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
+          <Btn kind="light" h={38} icon={<Upload size={14} />} onClick={() => ref.current?.click()} disabled={Boolean(busy)}>{busy || 'Upload'}</Btn>
+          {custom && <Btn kind="light" h={38} icon={<RotateCcw size={14} />} onClick={onReset} title="Use the website photos again">Website photos</Btn>}
+        </div>
+      </div>
+      {err && <Notice tone="error">{err}</Notice>}
+      <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+        <div style={{ flex: '1 1 300px', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 10 }}>
+          {gallery.map((u, i) => (
+            <div key={u} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <div style={{ position: 'relative', aspectRatio: '1/1', background: C.star, outline: i === 0 ? `2px solid ${C.ch}` : `1px solid ${C.line}`, outlineOffset: -1 }}>
+                <Img src={sized(u, 240)} fit="contain" style={{ position: 'absolute', inset: 6, background: 'transparent' }} />
+                {i === 0 && <span style={{ position: 'absolute', left: 4, top: 4, background: C.ch, color: C.wh, fontSize: 10, padding: '2px 5px', fontFamily: "'IBM Plex Mono', monospace" }}>MAIN</span>}
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <Btn kind="ghost" h={26} icon={<ArrowLeft size={13} />} title="Earlier" onClick={() => move(i, -1)} />
+                {i !== 0 && <Btn kind="ghost" h={26} icon={<Star size={13} />} title="Make main photo" onClick={() => first(i)} />}
+                <Btn kind="ghost" h={26} icon={<X size={13} />} title="Remove" onClick={() => remove(i)} />
+                <Btn kind="ghost" h={26} icon={<ArrowRightIcon size={13} />} title="Later" onClick={() => move(i, 1)} />
+              </div>
+            </div>
+          ))}
+          {!gallery.length && <Text size={13} color={C.clay}>No photos — upload one.</Text>}
+        </div>
+        <div style={{ flex: '0 0 190px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <Data size={10}>On the tablet</Data>
+          <div style={{ width: 190, aspectRatio: '4/3', background: C.star, position: 'relative' }}><Img src={sized(gallery[0], 400)} fit="contain" style={{ position: 'absolute', inset: 8, background: 'transparent' }} /></div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}><Text size={14} weight={500} lh={1.2}>{preview.title.replace(/\s+[-–|].*$/, '')}</Text><Data color={C.ch} size={11}>{formatPrice(preview.price)}</Data></div>
+          {preview.tagline && <Text size={12} color={C.clay} lh={1.3}>{preview.tagline}</Text>}
+        </div>
+      </div>
+      {unused.length > 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <Data size={10}>Website photos not used · tap to add</Data>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {unused.map((u) => (
+              <button key={u} type="button" onClick={() => onChange([...gallery, u])} style={{ width: 56, height: 56, padding: 0, border: `1px dashed ${C.dune}`, background: C.wh, cursor: 'pointer', position: 'relative' }}>
+                <Img src={sized(u, 120)} fit="contain" style={{ position: 'absolute', inset: 3, background: 'transparent', opacity: 0.7 }} />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
