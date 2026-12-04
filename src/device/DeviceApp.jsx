@@ -126,7 +126,9 @@ export default function DeviceApp() {
     if (!identity) return;
     const beat = async () => {
       try {
-        const r = await deviceApi('heartbeat', identity, { status: { ...statusRef.current, build: BUILD_ID }, appVersion: appVersion() });
+        let scope;
+        try { scope = window.EDTApp?.scopeDebug ? JSON.parse(window.EDTApp.scopeDebug()) : undefined; } catch { scope = undefined; }
+        const r = await deviceApi('heartbeat', identity, { status: { ...statusRef.current, build: BUILD_ID, ...(scope ? { scope } : {}) }, appVersion: appVersion() });
         setNetError('');
         if (r.rev && r.rev !== bundleRef.current?.rev) fetchBundle();
       } catch (e) {

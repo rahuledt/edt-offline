@@ -262,6 +262,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String scopeStatus() { return scope == null ? "{\"state\":\"none\"}" : scope.status(); }
         @JavascriptInterface public void scopeStream(boolean on) { if (scope != null) scope.stream(on); }
         @JavascriptInterface public String scopeCapture() { return scope == null ? "" : scope.capture(); }
+        @JavascriptInterface public String scopeDebug() { return scope == null ? "{}" : scope.debug(); }
         @JavascriptInterface public void scopeConnect() { runOnUiThread(() -> { if (scope != null) scope.connect(); }); }
         /** Downloads the newest app build from our site and asks Android to install it. */
         @JavascriptInterface public void installUpdate(String url) {

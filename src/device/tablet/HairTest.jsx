@@ -209,7 +209,14 @@ function Scope({ shots, setShots, onBack, onDone, say }) {
 
   const activeLabel = cams.find((d) => d.deviceId === (streamRef.current?.getVideoTracks()[0]?.getSettings?.().deviceId))?.label || '';
   const isScope = usbOn || SCOPE_HINT.test(activeLabel);
-  const usbNote = native && !usbOn && useUsb ? ({ asking: 'Tap Allow on the screen to use the scope', denied: 'USB access was refused — tap Connect scope', error: 'Scope found but it didn’t start — unplug it and plug it in again' })[usb?.state] : null;
+  const usbNote = native && useUsb ? ({ asking: 'Tap Allow on the screen to use the scope', denied: 'USB access was refused — tap Connect scope', error: 'Scope found but it didn’t start — unplug it and plug it in again', noframes: 'Scope connected but sends no picture — unplug and plug in again' })[usb?.state] : null;
+  // Small line for staff while the scope's picture hasn't arrived (helps us fix it remotely).
+  const [dbg, setDbg] = useState('');
+  useEffect(() => {
+    if (!native?.scopeDebug || ready) return undefined;
+    const t = setInterval(() => { try { const d = JSON.parse(native.scopeDebug()); setDbg(`USB ${d.state} · ${d.frames || 0} frames · ${(d.log || []).slice(-1)[0] || ''}`); } catch { /* ignore */ } }, 1000);
+    return () => clearInterval(t);
+  }, [native, ready]);
 
   return (
     <div style={{ position: 'absolute', inset: 0, background: C.ch }}>
@@ -260,6 +267,7 @@ function Scope({ shots, setShots, onBack, onDone, say }) {
             : <Btn kind="lime" h={64} style={{ width: '100%' }} icon={<Camera size={20} />} onClick={capture} disabled={!ready}>Capture</Btn>}
           {!done && shots.length >= 1 && <Btn kind="ondark" h={44} onClick={onDone}>{`Continue with ${shots.length} close-up${shots.length > 1 ? 's' : ''}`}</Btn>}
           {!ready && !err && <Btn kind="ondark" h={44} icon={<RefreshCw size={16} />} onClick={() => (usbOn ? native.scopeConnect?.() : start(camId))}>Retry camera</Btn>}
+          {!ready && dbg && <Data color={C.muteD} size={10}>{dbg}</Data>}
         </div>
       </div>
     </div>
