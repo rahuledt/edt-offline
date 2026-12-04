@@ -85,3 +85,6 @@ export function assortAll(library) {
   for (let i = 0; i < longest; i++) for (const l of lists) if (l[i]) out.push(l[i]);
   return out;
 }
+
+// Tall (reel-style) video? Uses the saved size; Instagram reels are tall.
+export const isPortraitVideo = (v) => (v?.w && v?.h ? v.h > v.w : v?.source === 'instagram');

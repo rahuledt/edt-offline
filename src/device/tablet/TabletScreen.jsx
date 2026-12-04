@@ -6,7 +6,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Camera, LayoutGrid, Monitor, MonitorOff, Clapperboard, ScanSearch } from 'lucide-react';
 import { C, MONO, Wordmark, Badge, Eyebrow, Data, Display, Text, Bar, Tag, Dot, Img, KitStyle } from '../../ui/kit.jsx';
-import { withTabletDefaults, loopVideos, featureActive, sized } from '../../lib/displayDefaults.js';
+import { withTabletDefaults, loopVideos, featureActive, sized, isPortraitVideo } from '../../lib/displayDefaults.js';
 import { syncCache } from '../../lib/mediaCache.js';
 import { Clip } from '../media.jsx';
 import { ProductGrid, ProductDetail, ProductVideos, Watch } from './Products.jsx';
@@ -134,12 +134,20 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
   // Hidden team check-in: long-press the EDT logo (top-left) for 2 s.
   // Hidden staff panel: hold the top-right corner for 3 s.
   const holdT = useRef(null);
+  const holdShow = useRef(null);
+  const [holding, setHolding] = useState(null); // { kind, ms } while a corner is being held
+  const holdUp = () => { clearTimeout(holdT.current); clearTimeout(holdShow.current); setHolding(null); };
   const holdDown = (e) => {
-    clearTimeout(holdT.current);
-    if (e.clientX < 180 && e.clientY < 80) holdT.current = setTimeout(() => setTeam(true), 2000);
-    else if (e.clientX > window.innerWidth - 160 && e.clientY < 80) holdT.current = setTimeout(openStaff, 3000);
+    holdUp();
+    if (team || staffOpen) return;
+    const begin = (kind, ms, fn) => {
+      holdT.current = setTimeout(() => { setHolding(null); fn(); }, ms);
+      // The hint appears after a moment, so a normal tap never flashes it.
+      holdShow.current = setTimeout(() => setHolding({ kind, ms: ms - 350 }), 350);
+    };
+    if (e.clientX < 180 && e.clientY < 80) begin('team', 2000, () => setTeam(true));
+    else if (e.clientX > window.innerWidth - 160 && e.clientY < 80) begin('staff', 3000, openStaff);
   };
-  const holdUp = () => clearTimeout(holdT.current);
   const ctx = { showWeb, sendToPhone, live, banner, products, library, productById, tv, go, openProduct, showOnTv, clearTv, playOnTv, say, config, store, look };
 
   let body;
@@ -160,6 +168,7 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
       <KitStyle />
       <div key={route.view + (route.product?.id || '')} className="edt-fade" style={{ position: 'absolute', inset: 0 }}>{body}</div>
       {phoneFor && <SendToPhone product={phoneFor} offer={codeOfferFor(phoneFor, live)} api={api} store={store} onClose={() => setPhoneFor(null)} />}
+      {holding && <HoldHint kind={holding.kind} ms={holding.ms} />}
       {team && <Attendance api={api} onClose={() => setTeam(false)} />}
       {staffOpen && <StaffPanel bundle={bundle} api={api} onClose={closeStaff} refresh={refresh} say={say} />}
       {toast && (
@@ -172,26 +181,43 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
 // ---------- attract loop (T01) ----------
 export function Attract({ videos, productById, featured, look, onTouch, banner }) {
   const [i, setI] = useState(0);
-  const n = videos.length;
-  const trio = n ? [0, 1, 2].map((k) => videos[(i + k) % n]) : [];
+  // Three tall videos side by side when there are at least three portrait
+  // videos; otherwise one video at a time, full screen. Never the same video
+  // twice on screen.
+  const tall = useMemo(() => videos.filter(isPortraitVideo), [videos]);
+  const strips = tall.length >= 3;
+  const list = strips ? tall : videos;
+  const n = list.length;
+  const trio = !n ? [] : strips ? [0, 1, 2].map((k) => list[(i + k) % n]) : [list[i % n]];
   const center = trio[1] || trio[0];
   const tags = [...new Set(trio.flatMap((v) => v?.productIds || []))].map((id) => productById.get(id)).filter(Boolean).slice(0, 3);
 
   useEffect(() => {
     if (n < 2) return undefined;
-    const t = setInterval(() => setI((x) => (x + 1) % n), 9000);
+    const t = setInterval(() => setI((x) => (x + 1) % n), strips ? 9000 : 15000);
     return () => clearInterval(t);
-  }, [n]);
+  }, [n, strips]);
+  useEffect(() => { if (i >= n && n) setI(0); }, [i, n]);
 
   const headline = featured ? featured.title : look.texts.attractHeadline;
   return (
     <div onClick={onTouch} style={{ position: 'absolute', inset: 0, background: C.ch, cursor: 'pointer' }}>
       {n ? (
-        <div style={{ position: 'absolute', inset: 0, display: 'flex', gap: 2 }}>
-          {trio.map((v, k) => (
-            <Clip key={`${v.id}-${(i + k) % n}`} url={v.url} poster={v.thumb} loop muted playing style={{ flex: 1, height: '100%' }} />
-          ))}
-        </div>
+        strips ? (
+          <div style={{ position: 'absolute', inset: 0, display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 2 }}>
+            {[0, 1, 2].map((k) => (
+              <div key={k} style={{ position: 'relative', overflow: 'hidden', background: '#000' }}>
+                <Clip key={trio[k].id} url={trio[k].url} poster={trio[k].thumb} loop muted playing className="edt-fade" style={{ position: 'absolute', inset: 0 }} />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div style={{ position: 'absolute', inset: 0, background: '#000' }}>
+            {isPortraitVideo(center) && center.thumb && <Img src={center.thumb} style={{ position: 'absolute', inset: -40, filter: 'blur(40px) brightness(.55)', transform: 'scale(1.1)' }} />}
+            <Clip key={center.id} url={center.url} poster={isPortraitVideo(center) ? null : center.thumb} loop muted playing fit={isPortraitVideo(center) ? 'contain' : 'cover'} className="edt-fade"
+              style={{ position: 'absolute', inset: 0, background: 'transparent' }} />
+          </div>
+        )
       ) : (
         <Img src={look.wallpapers.attract} style={{ position: 'absolute', inset: 0 }} />
       )}
@@ -267,6 +293,21 @@ export function OfferBanner({ offer, dark }) {
     <div style={{ display: 'flex', alignItems: 'stretch', alignSelf: 'flex-start', maxWidth: 640 }}>
       <Bar h={36} style={{ flex: 'none' }}>{offer.title || 'Store offer'}</Bar>
       {(offer.text || till) && <div style={{ display: 'flex', alignItems: 'center', padding: '0 12px', background: dark ? 'rgba(255,255,255,.12)' : C.star }}><Data color={dark ? C.wh : C.ch} size={11}>{[offer.text, till && `till ${till}`].filter(Boolean).join(' · ')}</Data></div>}
+    </div>
+  );
+}
+
+// Shown while a hidden corner is being held, so staff see it's about to open.
+function HoldHint({ kind, ms }) {
+  const [go, setGo] = useState(false);
+  useEffect(() => { const t = requestAnimationFrame(() => setGo(true)); return () => cancelAnimationFrame(t); }, []);
+  const right = kind === 'staff';
+  return (
+    <div className="edt-fade" style={{ position: 'absolute', top: 84, [right ? 'right' : 'left']: 24, zIndex: 80, width: 300, background: C.ch, color: C.wh, padding: '14px 16px', pointerEvents: 'none', animationDuration: '.15s' }}>
+      <Data color={C.wh} size={11}>{right ? 'Keep holding · staff panel' : 'Keep holding · team check-in'}</Data>
+      <div style={{ height: 4, background: '#3A3A36', marginTop: 10 }}>
+        <div style={{ height: '100%', width: go ? '100%' : '0%', background: right ? C.or : C.lime, transition: `width ${ms}ms linear` }} />
+      </div>
     </div>
   );
 }

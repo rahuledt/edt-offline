@@ -1,10 +1,12 @@
 // Promoter check-in / check-out on the store tablet (hidden: long-press the
-// EDT logo for 2 s). Name → 4-digit PIN → selfie → done.
+// EDT logo for 2 s). Name → PIN → check in/out (selfie + location) or just
+// open their own dashboard. Checking out asks for the day's report first.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Camera, Check, Delete, X } from 'lucide-react';
+import { ArrowLeft, Camera, Delete, LayoutDashboard, LogIn, LogOut, X } from 'lucide-react';
 import { C, SANS, Eyebrow, Data, Display, Text, Btn } from '../../ui/kit.jsx';
 import { blobToBase64 } from '../../lib/deviceApi.js';
 import { canvasToWebp } from '../../lib/webp.js';
+import PromoterHome, { DayReport } from './PromoterHome.jsx';
 
 const time = (iso) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
 
@@ -13,37 +15,54 @@ export default function Attendance({ api, onClose }) {
   const [err, setErr] = useState('');
   const [who, setWho] = useState(null);
   const [pin, setPin] = useState('');
-  const [step, setStep] = useState('pick'); // pick | pin | photo | saving | done
-  const [done, setDone] = useState(null);
+  const [step, setStep] = useState('pick'); // pick | pin | checking | choose | photo | saving | report | home
+  const [me, setMe] = useState(null);       // the promoter's dashboard data
+  const [done, setDone] = useState(null);   // the check-in/out just made
 
   const load = useCallback(() => { api('team').then((r) => setPeople(r.people)).catch((e) => setErr(e.message)); }, [api]);
   useEffect(load, [load]);
+  const idleMs = step === 'report' || step === 'home' ? 240000 : 90000;
   useEffect(() => { // leave by itself if nobody touches it
-    let t = setTimeout(onClose, 90000);
-    const reset = () => { clearTimeout(t); t = setTimeout(onClose, 90000); };
-    window.addEventListener('pointerdown', reset, true);
-    return () => { clearTimeout(t); window.removeEventListener('pointerdown', reset, true); };
-  }, [onClose]);
-  useEffect(() => { if (step === 'done') { const t = setTimeout(onClose, 6000); return () => clearTimeout(t); } return undefined; }, [step, onClose]);
+    let t = setTimeout(onClose, idleMs);
+    const reset = () => { clearTimeout(t); t = setTimeout(onClose, idleMs); };
+    window.addEventListener('pointerdown', reset, true); window.addEventListener('keydown', reset, true);
+    return () => { clearTimeout(t); window.removeEventListener('pointerdown', reset, true); window.removeEventListener('keydown', reset, true); };
+  }, [onClose, idleMs]);
 
-  const submit = async (blob) => {
+  const call = useCallback((action, extra = {}) => api(action, { promoterId: who.id, pin, ...extra }), [api, who, pin]);
+
+  // PIN typed: check it and load their dashboard before anything else.
+  const checkPin = useCallback(async () => {
+    setStep('checking'); setErr('');
+    try { setMe(await api('me', { promoterId: who.id, pin })); setStep('choose'); } catch (e) { setErr(e.message); setPin(''); setStep('pin'); }
+  }, [api, who, pin]);
+
+  const submit = async (blob, where) => {
     setStep('saving'); setErr('');
     try {
-      const r = await api('attend', { promoterId: who.id, pin, imageBase64: await blobToBase64(blob), mime: blob.type });
-      setDone(r); setStep('done');
-    } catch (e) {
-      setErr(e.message); setPin('');
-      setStep(/PIN/i.test(e.message) ? 'pin' : 'photo');
-    }
+      const r = await call('attend', { imageBase64: await blobToBase64(blob), mime: blob.type, ...(where || {}) });
+      setDone(r);
+      setMe(await call('me').catch(() => me));
+      setStep(r.kind === 'out' ? 'report' : 'home');
+    } catch (e) { setErr(e.message); setStep('photo'); }
   };
+
+  const back = () => {
+    setErr('');
+    if (step === 'photo') setStep('choose');
+    else if (step === 'report') setStep('home');
+    else { setStep('pick'); setPin(''); setMe(null); setDone(null); }
+  };
+  const first = who?.name.split(' ')[0];
+  const isIn = me ? me.today.in : who?.in;
 
   return (
     <div className="edt-fade" style={{ position: 'absolute', inset: 0, zIndex: 55, background: C.ch, color: C.wh }}>
-      <div style={{ position: 'absolute', left: 32, right: 32, top: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        {step === 'pick' || step === 'done'
-          ? <Eyebrow color={C.dune}>Team · check in / out</Eyebrow>
-          : <button type="button" onClick={() => { setStep(step === 'photo' ? 'pin' : 'pick'); setPin(''); setErr(''); }} style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'transparent', border: 0, color: C.wh, cursor: 'pointer', height: 44 }}><ArrowLeft size={20} /><Data color={C.wh} size={12}>Back</Data></button>}
-        <Btn kind="ondark" h={44} icon={<X size={16} />} onClick={onClose}>Close</Btn>
+      <div style={{ position: 'absolute', left: 32, right: 32, top: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 2 }}>
+        {step === 'pick' || step === 'home'
+          ? <Eyebrow color={C.dune}>{step === 'home' ? `Team · ${who.name}${me?.promoter.store ? ` · ${me.promoter.store}` : ''}` : 'Team · check in / out'}</Eyebrow>
+          : <button type="button" onClick={back} style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'transparent', border: 0, color: C.wh, cursor: 'pointer', height: 44 }}><ArrowLeft size={20} /><Data color={C.wh} size={12}>{step === 'report' ? 'Skip for now' : 'Back'}</Data></button>}
+        <Btn kind="ondark" h={44} icon={<X size={16} />} onClick={onClose}>{step === 'home' ? 'Done' : 'Close'}</Btn>
       </div>
 
       {step === 'pick' && (
@@ -63,30 +82,49 @@ export default function Attendance({ api, onClose }) {
         </div>
       )}
 
-      {step === 'pin' && who && <PinStep who={who} pin={pin} setPin={setPin} err={err} onNext={() => { setErr(''); setStep('photo'); }} />}
-      {(step === 'photo' || step === 'saving') && who && <Selfie who={who} saving={step === 'saving'} err={err} onShot={submit} />}
+      {(step === 'pin' || step === 'checking') && who && <PinStep who={who} pin={pin} setPin={setPin} err={err} busy={step === 'checking'} onNext={checkPin} />}
 
-      {step === 'done' && done && (
-        <div className="edt-in" style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 18 }}>
-          <span style={{ width: 88, height: 88, borderRadius: '50%', background: done.kind === 'in' ? C.lime : C.wh, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Check size={44} color={C.ch} /></span>
-          <Display size={56} color={C.wh}>{done.kind === 'in' ? `Good ${new Date().getHours() < 12 ? 'morning' : 'day'}, ${done.name.split(' ')[0]}.` : `See you, ${done.name.split(' ')[0]}.`}</Display>
-          <Data color={done.late ? C.or : C.dune} size={14}>{`${done.kind === 'in' ? 'Checked in' : 'Checked out'} at ${time(done.at)}${done.late ? ' · after shift start' : ''}`}</Data>
+      {step === 'choose' && me && (
+        <div className="edt-in" style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 28 }}>
+          <Display size={52} color={C.wh}>{`Hi ${first}.`}</Display>
+          <Data color={C.dune} size={12}>{isIn ? `Checked in at ${time(me.today.firstIn)}` : me.today.lastOut ? `Checked out at ${time(me.today.lastOut)}` : 'Not checked in today'}</Data>
+          <div style={{ display: 'flex', gap: 16 }}>
+            <button type="button" className="edt-press" onClick={() => setStep('photo')} style={{ ...tile, background: isIn ? C.wh : C.lime, color: C.ch }}>
+              {isIn ? <LogOut size={30} /> : <LogIn size={30} />}
+              <div><Text size={26} lh={1.1}>{isIn ? 'Check out' : 'Check in'}</Text><Data color={C.clay} size={11}>{isIn ? 'Photo, then today’s sales' : 'Quick photo'}</Data></div>
+            </button>
+            <button type="button" className="edt-press" onClick={() => { setDone(null); setStep('home'); }} style={{ ...tile, background: '#1E1E1C', color: C.wh, border: '1px solid #2E2E2B' }}>
+              <LayoutDashboard size={30} />
+              <div><Text size={26} color={C.wh} lh={1.1}>My dashboard</Text><Data color={C.muteD} size={11}>Sales · attendance · time off</Data></div>
+            </button>
+          </div>
         </div>
+      )}
+
+      {(step === 'photo' || step === 'saving') && who && <Selfie who={{ ...who, in: isIn }} saving={step === 'saving'} err={err} onShot={submit} />}
+
+      {step === 'report' && me && (
+        <DayReport me={me} title={`Before you go, ${first}.`} onSave={async (body) => { setMe(await call('report', body)); setStep('home'); }} />
+      )}
+
+      {step === 'home' && me && (
+        <PromoterHome me={me} done={done} call={call} setMe={setMe} onReport={() => setStep('report')} />
       )}
     </div>
   );
 }
+const tile = { width: 320, height: 200, padding: 24, border: 0, cursor: 'pointer', textAlign: 'left', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' };
 
-function PinStep({ who, pin, setPin, err, onNext }) {
-  useEffect(() => { if (pin.length === 4) onNext(); }, [pin, onNext]);
+function PinStep({ who, pin, setPin, err, busy, onNext }) {
+  useEffect(() => { if (pin.length === 4 && !busy) onNext(); }, [pin]); // eslint-disable-line react-hooks/exhaustive-deps
   const key = (k) => setPin((x) => (k === 'del' ? x.slice(0, -1) : (x + k).slice(0, 4)));
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 96 }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16, width: 360 }}>
-        <Eyebrow color={C.dune}>{who.in ? 'Checking out' : 'Checking in'}</Eyebrow>
+        <Eyebrow color={C.dune}>Team</Eyebrow>
         <Display size={48} color={C.wh}>{`Hi ${who.name.split(' ')[0]}.`}<br />Your PIN.</Display>
         <div style={{ display: 'flex', gap: 14, margin: '10px 0' }}>{[0, 1, 2, 3].map((i) => <span key={i} style={{ width: 18, height: 18, borderRadius: '50%', background: i < pin.length ? C.wh : 'transparent', border: `1.5px solid ${C.dune}` }} />)}</div>
-        <Data color={err ? C.or : C.muteD} size={12}>{err || 'The 4-digit PIN your manager gave you'}</Data>
+        <Data color={err ? C.or : C.muteD} size={12}>{busy ? 'Checking…' : err || 'The 4-digit PIN your manager gave you'}</Data>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 96px)', gap: 10 }}>
         {['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'].map((k) => (k === '' ? <span key="x" /> : (
@@ -105,6 +143,17 @@ function Selfie({ who, saving, err, onShot }) {
   const stream = useRef(null);
   const [camErr, setCamErr] = useState('');
   const [count, setCount] = useState(null);
+  // Where the tablet is, saved with the photo (best effort; the check-in still works without it).
+  const where = useRef(null);
+  const [geo, setGeo] = useState('finding');
+  useEffect(() => {
+    if (!navigator.geolocation) { setGeo('off'); return; }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { where.current = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy }; setGeo('ok'); },
+      () => setGeo('off'),
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 120000 },
+    );
+  }, []);
   useEffect(() => {
     let dead = false;
     navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false })
@@ -121,7 +170,7 @@ function Selfie({ who, saving, err, onShot }) {
       const ctx = c.getContext('2d'); ctx.translate(out, 0); ctx.scale(-1, 1);
       ctx.drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, 0, 0, out, out);
       setCount(null);
-      canvasToWebp(c, 0.8).then(onShot);
+      canvasToWebp(c, 0.8).then((b) => onShot(b, where.current));
       return undefined;
     }
     const t = setTimeout(() => setCount((n) => n - 1), 800);
@@ -136,7 +185,8 @@ function Selfie({ who, saving, err, onShot }) {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16, width: 380 }}>
         <Eyebrow color={C.dune}>{who.in ? 'Checking out' : 'Checking in'}</Eyebrow>
         <Display size={46} color={C.wh}>A quick photo.</Display>
-        <Text size={15} color={C.dune} lh={1.45}>Look at the camera. The photo is only for your attendance record.</Text>
+        <Text size={15} color={C.dune} lh={1.45}>Look at the camera. The photo, time and this tablet’s location are saved for your attendance record.</Text>
+        <Data color={geo === 'ok' ? C.lime : C.muteD} size={11}>{geo === 'ok' ? 'Location found' : geo === 'finding' ? 'Finding location…' : 'Location not available on this tablet'}</Data>
         {(camErr || err) && <Text size={14} color={C.or}>{camErr || err}</Text>}
         <Btn kind={who.in ? 'white' : 'lime'} h={64} icon={<Camera size={20} />} disabled={saving || count !== null || Boolean(camErr)} onClick={() => setCount(3)}>
           {saving ? 'Saving…' : who.in ? 'Check out' : 'Check in'}

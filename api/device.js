@@ -10,6 +10,7 @@ import {
   db, handler, must, check, sha256, pairCode, randomKey, pinHash, loadDevice, loadCatalog, contentRev,
   channelFor, broadcast, toDevice, storePortrait, APP_ORIGIN, HttpError, STAFF_PIN, loadOffers, goSig,
 } from './_lib/server.js';
+import { authPromoter, me, report, leave } from './_lib/promoter.js';
 import { resolveAppearance } from '../src/lib/appearance.js';
 
 const TABLET_COMMANDS = new Set(['showProduct', 'closeProduct', 'boothStatus', 'playVideo', 'stopVideo']);
@@ -32,6 +33,9 @@ export default handler(async (req, body) => {
     case 'phoneLink': return phoneLink(req, device, body);
     case 'team': return team(device);
     case 'attend': return attend(device, body);
+    case 'me': return me(device, body);
+    case 'report': return report(device, body);
+    case 'leave': return leave(device, body);
     default: throw new HttpError(400, 'Unknown action');
   }
 });
@@ -180,19 +184,9 @@ async function team(d) {
   return { people: people.map((p) => ({ id: p.id, name: p.name, in: last.get(p.id)?.kind === 'in', at: last.get(p.id)?.created_at || null })) };
 }
 
-async function attend(d, { promoterId, pin, imageBase64, mime }) {
-  must(d.role === 'tablet' && d.claimed, 403, 'Only store tablets');
+async function attend(d, { promoterId, pin, imageBase64, mime, lat, lng, accuracy }) {
+  const p = await authPromoter(d, promoterId, pin);
   const sb = db();
-  const { data: p } = await sb.from('promoters').select('*').eq('id', String(promoterId || '')).maybeSingle();
-  must(p && p.active, 404, 'Not found — ask your manager to add you');
-  must(!p.store_id || !d.store_id || p.store_id === d.store_id, 403, 'You are set up for another store');
-  if (p.locked_until && Date.parse(p.locked_until) > Date.now()) throw new HttpError(429, 'Too many wrong PINs — try again in 10 minutes');
-  if (pinHash(p.id, String(pin || '')) !== p.pin_hash) {
-    const fails = (p.failed_pins || 0) + 1;
-    await sb.from('promoters').update({ failed_pins: fails >= 5 ? 0 : fails, locked_until: fails >= 5 ? new Date(Date.now() + 10 * 60000).toISOString() : null }).eq('id', p.id);
-    throw new HttpError(403, fails >= 5 ? 'Too many wrong PINs — try again in 10 minutes' : 'Wrong PIN');
-  }
-  if (p.failed_pins) await sb.from('promoters').update({ failed_pins: 0, locked_until: null }).eq('id', p.id);
   must(typeof imageBase64 === 'string' && imageBase64.length > 1000 && imageBase64.length < 2_500_000, 400, 'Take a photo to check in');
 
   const { data: lastRow } = await sb.from('attendance').select('kind').eq('promoter_id', p.id).gte('created_at', dayStart()).order('created_at', { ascending: false }).limit(1).maybeSingle();
@@ -201,7 +195,7 @@ async function attend(d, { promoterId, pin, imageBase64, mime }) {
   const path = `${new Date().toISOString().slice(0, 10)}/${p.id}/${kind}-${Date.now()}-${randomKey(3)}.${ext}`;
   const up = await sb.storage.from('attendance').upload(path, Buffer.from(imageBase64, 'base64'), { contentType: ext === 'webp' ? 'image/webp' : 'image/jpeg' });
   if (up.error) throw new HttpError(500, `Photo: ${up.error.message}`);
-  const row = check(await sb.from('attendance').insert({ promoter_id: p.id, store_id: d.store_id, device_id: d.id, kind, photo_path: path }).select('created_at').single(), 'Attendance');
+  const row = check(await sb.from('attendance').insert({ promoter_id: p.id, store_id: d.store_id, device_id: d.id, kind, photo_path: path, ...geo(lat, lng, accuracy) }).select('created_at').single(), 'Attendance');
 
   let late = false;
   if (kind === 'in' && p.shift_start) {
@@ -211,6 +205,14 @@ async function attend(d, { promoterId, pin, imageBase64, mime }) {
   }
   pruneAttendancePhotos();
   return { ok: true, name: p.name, kind, at: row.created_at, late };
+}
+
+// Where the tablet was when the selfie was taken (if the tablet shared it).
+function geo(lat, lng, accuracy) {
+  const a = Number(lat); const b = Number(lng);
+  if (lat == null || lng == null || !Number.isFinite(a) || !Number.isFinite(b) || Math.abs(a) > 90 || Math.abs(b) > 180) return {};
+  const acc = Number(accuracy);
+  return { lat: a, lng: b, accuracy_m: Number.isFinite(acc) ? Math.min(100000, Math.round(acc)) : null };
 }
 
 async function pruneAttendancePhotos() {

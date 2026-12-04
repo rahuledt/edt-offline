@@ -16,7 +16,7 @@ const ADMIN_COMMANDS = new Set(['identify', 'reload', 'showProduct', 'closeProdu
 
 export default handler(async (req, body) => {
   must(req.method === 'POST', 405, 'POST only');
-  await staffEmail(req);
+  const staff = await staffEmail(req);
   const sb = db();
 
   switch (body.action) {
@@ -78,13 +78,22 @@ export default handler(async (req, body) => {
       const pin = body.pin ? String(body.pin) : '';
       must(!pin || /^\d{4}$/.test(pin), 400, 'The PIN must be 4 digits');
       const fields = { name, phone: String(body.phone || '').replace(/[^\d+ ]/g, '').slice(0, 16) || null, store_id: body.storeId || null, shift_start: /^\d{2}:\d{2}$/.test(body.shiftStart || '') ? body.shiftStart : null, active: body.active !== false };
+      const tv = Number(body.targetValue);
+      fields.target_type = body.targetType === 'value' ? 'value' : 'units';
+      fields.target_value = Number.isFinite(tv) && tv > 0 ? tv : null;
       if (body.id) {
         if (pin) fields.pin_hash = pinHash(body.id, pin);
+        const { data: before } = await sb.from('promoters').select('store_id').eq('id', body.id).maybeSingle();
         check(await sb.from('promoters').update(fields).eq('id', body.id), 'Promoter');
+        // Keep a history of store moves.
+        if (before && (before.store_id || null) !== fields.store_id) {
+          await sb.from('promoter_transfers').insert({ promoter_id: body.id, from_store_id: before.store_id, to_store_id: fields.store_id, note: String(body.transferNote || '').trim().slice(0, 300), moved_by: staff });
+        }
         return { id: body.id };
       }
       must(pin, 400, 'Set a 4-digit PIN');
       const row = check(await sb.from('promoters').insert({ ...fields, pin_hash: 'pending' }).select('id').single(), 'Promoter');
+      await sb.from('promoter_transfers').insert({ promoter_id: row.id, from_store_id: null, to_store_id: fields.store_id, note: 'Joined', moved_by: staff });
       check(await sb.from('promoters').update({ pin_hash: pinHash(row.id, pin) }).eq('id', row.id), 'Promoter');
       return { id: row.id };
     }

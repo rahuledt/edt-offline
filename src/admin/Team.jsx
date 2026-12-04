@@ -1,11 +1,13 @@
-// Team — brand store promoters and their selfie check-ins (kept out of the
-// main menu; open it from the bottom of the sidebar or /#team).
+// Team — brand store promoters: selfie check-ins, daily sales reports and
+// targets, leave / week-off approvals, store transfers (kept out of the main
+// menu; open it from the bottom of the sidebar or /#team).
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Download, ArrowRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Download, ArrowRight, MapPin, Check, X } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient.js';
 import { C, Data, Text, Btn, Chip, Toggle, Dot } from '../ui/kit.jsx';
 import { PageHead, Field, Input, Select, Sheet, Notice, Empty, Segmented } from './dui.jsx';
 import { adminApi, must } from './api.js';
+import { formatPrice } from '../lib/displayDefaults.js';
 
 const IST = 330 * 60000;
 const istDay = (d) => new Date(d.getTime() + IST).toISOString().slice(0, 10);
@@ -23,6 +25,11 @@ export default function Team({ data }) {
   const [edit, setEdit] = useState(null);
   const [err, setErr] = useState('');
   const [photo, setPhoto] = useState(null);
+  const [leaves, setLeaves] = useState([]);
+  const loadLeaves = () => supabase.from('leave_requests').select('*').neq('status', 'cancelled').order('created_at', { ascending: false }).limit(300).then((r) => { try { setLeaves(must(r)); } catch (e) { setErr(e.message); } });
+  useEffect(() => { loadLeaves(); }, []);
+  const pending = leaves.filter((l) => l.status === 'pending').length;
+  const offOn = (pid, d) => leaves.find((l) => l.promoter_id === pid && l.status === 'approved' && l.from_date <= d && l.to_date >= d);
 
   const loadPeople = () => supabase.from('promoters').select('*').order('name').then((r) => { try { setPeople(must(r)); } catch (e) { setErr(e.message); } });
   useEffect(() => { loadPeople(); }, []);
@@ -54,7 +61,7 @@ export default function Team({ data }) {
     for (const r of list) { if (r.kind === 'in') open = r; else if (open) { worked += Date.parse(r.created_at) - Date.parse(open.created_at); open = null; } }
     if (open && isToday) worked += Date.now() - Date.parse(open.created_at);
     const late = first && p.shift_start ? mins(first.created_at) > Number(p.shift_start.slice(0, 2)) * 60 + Number(p.shift_start.slice(3)) + 10 : false;
-    return { p, first, last, worked, late, inNow: list[list.length - 1]?.kind === 'in' };
+    return { p, first, last, worked, late, inNow: list[list.length - 1]?.kind === 'in', off: offOn(p.id, day) };
   });
   const present = summary.filter((s) => s.first).length;
 
@@ -78,7 +85,7 @@ export default function Team({ data }) {
         actions={<><Btn kind="light" h={44} icon={<Download size={16} />} onClick={exportMonth}>Month CSV</Btn><Btn kind="dark" h={44} icon={<Plus size={16} />} onClick={() => setEdit({})}>Add promoter</Btn></>} />
       {err && <Notice tone="error">{err}</Notice>}
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Segmented value={view} onChange={setView} options={[['day', 'Attendance'], ['people', 'Promoters']]} />
+        <Segmented value={view} onChange={setView} options={[['day', 'Attendance'], ['sales', 'Sales'], ['off', pending ? `Time off · ${pending}` : 'Time off'], ['people', 'Promoters']]} />
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           <Chip on={store === 'all'} onClick={() => setStore('all')}>All stores</Chip>
           {data.stores.map((s) => <Chip key={s.id} on={store === s.id} onClick={() => setStore(s.id)}>{s.name}</Chip>)}
@@ -99,7 +106,7 @@ export default function Team({ data }) {
             </Empty>
           ) : (
             <div>
-              {summary.map(({ p, first, last, worked, late, inNow }) => (
+              {summary.map(({ p, first, last, worked, late, inNow, off }) => (
                 <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '12px 0', borderBottom: `1px solid ${C.line}`, flexWrap: 'wrap' }}>
                   <div style={{ flex: '1 1 180px', minWidth: 0 }}><Text size={15} weight={500} lh={1.2}>{p.name}</Text><Data size={10}>{[storeName(p.store_id), p.shift_start ? `Shift ${p.shift_start}` : null].filter(Boolean).join(' · ')}</Data></div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, width: 170 }}><Thumb r={first} /><div><Data size={10}>In</Data><Text size={14} lh={1.2}>{hm(first?.created_at)}</Text></div></div>
@@ -107,8 +114,11 @@ export default function Team({ data }) {
                   <Data color={C.ch} size={12} style={{ width: 80 }}>{worked ? `${Math.floor(worked / 36e5)}h ${Math.round((worked % 36e5) / 6e4)}m` : '—'}</Data>
                   <span style={{ display: 'flex', alignItems: 'center', gap: 6, width: 120 }}>
                     <Dot color={!first ? '#C9C2BA' : late ? C.or : C.ok} />
-                    <Data color={C.ch} size={11}>{!first ? 'Absent' : inNow && isToday ? (late ? 'In · late' : 'In') : late ? 'Late' : 'Done'}</Data>
+                    <Data color={C.ch} size={11}>{!first ? (off ? (off.kind === 'weekoff' ? 'Week off' : 'On leave') : 'Absent') : inNow && isToday ? (late ? 'In · late' : 'In') : late ? 'Late' : 'Done'}</Data>
                   </span>
+                  {first?.lat != null
+                    ? <a href={`https://www.google.com/maps?q=${first.lat},${first.lng}`} target="_blank" rel="noreferrer" title="Where the tablet was at check-in" style={{ display: 'flex', alignItems: 'center', gap: 4, color: C.ch, width: 110 }}><MapPin size={14} /><Data color={C.ch} size={10}>{first.accuracy_m ? `Map · ±${first.accuracy_m} m` : 'Map'}</Data></a>
+                    : <Data size={10} style={{ width: 110 }}>{first ? 'No location' : ''}</Data>}
                 </div>
               ))}
             </div>
@@ -116,11 +126,14 @@ export default function Team({ data }) {
         </>
       )}
 
+      {view === 'sales' && <SalesView people={people || []} store={store} storeName={storeName} />}
+      {view === 'off' && <TimeOffView leaves={leaves} people={people || []} store={store} storeName={storeName} reload={loadLeaves} />}
+
       {view === 'people' && (
         <div>
           {(people || []).filter((p) => store === 'all' || p.store_id === store).map((p) => (
             <div key={p.id} onClick={() => setEdit(p)} style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '12px 0', borderBottom: `1px solid ${C.line}`, cursor: 'pointer', opacity: p.active ? 1 : 0.5 }}>
-              <div style={{ flex: 1 }}><Text size={15} weight={500} lh={1.2}>{p.name}</Text><Data size={10}>{[storeName(p.store_id), p.phone, p.shift_start ? `Shift ${p.shift_start}` : null, p.active ? null : 'Inactive'].filter(Boolean).join(' · ')}</Data></div>
+              <div style={{ flex: 1 }}><Text size={15} weight={500} lh={1.2}>{p.name}</Text><Data size={10}>{[storeName(p.store_id), p.phone, p.shift_start ? `Shift ${p.shift_start}` : null, p.target_value ? `Target ${p.target_type === 'value' ? formatPrice(p.target_value) : `${Number(p.target_value)} units`} / month` : 'No target', p.active ? null : 'Inactive'].filter(Boolean).join(' · ')}</Data></div>
               <ArrowRight size={16} />
             </div>
           ))}
@@ -138,7 +151,11 @@ export default function Team({ data }) {
 }
 
 function PromoterSheet({ p, stores, onClose, onSaved }) {
-  const [f, setF] = useState({ name: p.name || '', phone: p.phone || '', storeId: p.store_id || stores[0]?.id || '', shiftStart: p.shift_start || '10:00', pin: '', active: p.active !== false });
+  const [f, setF] = useState({ name: p.name || '', phone: p.phone || '', storeId: p.store_id || stores[0]?.id || '', shiftStart: p.shift_start || '10:00', pin: '', active: p.active !== false, targetType: p.target_type || 'units', targetValue: p.target_value ?? '', transferNote: '' });
+  const [moves, setMoves] = useState([]);
+  useEffect(() => { if (p.id) supabase.from('promoter_transfers').select('*').eq('promoter_id', p.id).order('created_at', { ascending: false }).then((r) => setMoves(r.data || [])); }, [p.id]);
+  const sName = (id) => stores.find((s) => s.id === id)?.name || 'Any store';
+  const moving = Boolean(p.id) && (p.store_id || '') !== (f.storeId || '');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
@@ -157,11 +174,175 @@ function PromoterSheet({ p, stores, onClose, onSaved }) {
           <Field label="Store" style={{ flex: 1 }}><Select value={f.storeId} onChange={set('storeId')}><option value="">Any store</option>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
           <Field label="Shift starts" style={{ width: 150 }}><Input type="time" value={f.shiftStart} onChange={set('shiftStart')} /></Field>
         </div>
+        {moving && <Field label={`Moving from ${sName(p.store_id)} to ${sName(f.storeId)}`} hint="Saved in this promoter’s transfer history. Their sales and attendance stay with them."><Input value={f.transferNote} onChange={set('transferNote')} placeholder="Reason (optional)" /></Field>}
+        <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end' }}>
+          <Field label="Monthly sales target" hint="The promoter sees this and their progress when they check out." style={{ flex: 1 }}><Input type="number" min="0" value={f.targetValue} onChange={set('targetValue')} placeholder={f.targetType === 'value' ? 'e.g. 500000' : 'e.g. 40'} /></Field>
+          <div style={{ paddingBottom: 22 }}><Segmented value={f.targetType} onChange={(v) => setF((x) => ({ ...x, targetType: v }))} options={[['units', 'Units'], ['value', '₹ value']]} /></div>
+        </div>
         <Field label={p.id ? 'New PIN (leave empty to keep)' : 'PIN'} hint="4 digits. They type it on the tablet before the selfie."><Input value={f.pin} onChange={(e) => setF((x) => ({ ...x, pin: e.target.value.replace(/\D/g, '').slice(0, 4) }))} inputMode="numeric" placeholder="••••" style={{ letterSpacing: '0.3em', width: 140 }} /></Field>
         {p.id && <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}><div style={{ flex: 1 }}><Text size={15}>Active</Text><Data size={10}>Inactive promoters don’t appear on the tablet</Data></div><Toggle on={f.active} onChange={(v) => setF((x) => ({ ...x, active: v }))} label="Active" /></div>}
+        {moves.length > 0 && (
+          <Field label="Store history">
+            <div>{moves.map((m) => (
+              <div key={m.id} style={{ display: 'flex', gap: 12, padding: '8px 0', borderTop: `1px solid ${C.line}`, alignItems: 'baseline' }}>
+                <Data size={10} style={{ width: 90 }}>{new Date(m.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</Data>
+                <Text size={14} style={{ flex: 1 }}>{m.from_store_id || m.note !== 'Joined' ? `${sName(m.from_store_id)} → ${sName(m.to_store_id)}` : `Joined at ${sName(m.to_store_id)}`}</Text>
+                <Data size={10}>{[m.note !== 'Joined' ? m.note : null, m.moved_by].filter(Boolean).join(' · ')}</Data>
+              </div>
+            ))}</div>
+          </Field>
+        )}
         {err && <Notice tone="error">{err}</Notice>}
         <Text size={12} color={C.clay}>Check-in selfies are private (only staff in this dashboard can see them) and deleted after 60 days; the times are kept.</Text>
       </div>
     </Sheet>
+  );
+}
+
+// ---------- Sales: daily reports the promoters fill in at check-out ----------
+const csvOut = (name, lines) => { const csv = lines.map((l) => l.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n'); const el = document.createElement('a'); el.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); el.download = name; el.click(); };
+const dShort = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+const th = { fontFamily: "'IBM Plex Mono', monospace", fontSize: 10, fontWeight: 500, color: C.clay, textTransform: 'uppercase', padding: '0 0 8px', textAlign: 'left' };
+
+function SalesView({ people, store, storeName }) {
+  const [month, setMonth] = useState(istDay(new Date()).slice(0, 7));
+  const [rows, setRows] = useState(null);
+  const [err, setErr] = useState('');
+  const [onlyComp, setOnlyComp] = useState(false);
+  useEffect(() => {
+    setRows(null);
+    const end = new Date(`${month}-01T12:00:00Z`); end.setUTCMonth(end.getUTCMonth() + 1);
+    supabase.from('daily_reports').select('*').gte('day', `${month}-01`).lt('day', `${end.toISOString().slice(0, 7)}-01`).order('day', { ascending: false }).then((r) => { try { setRows(must(r)); } catch (e) { setErr(e.message); } });
+  }, [month]);
+  const pById = useMemo(() => new Map(people.map((p) => [p.id, p])), [people]);
+  const list = (rows || []).filter((r) => store === 'all' || r.store_id === store);
+  const perPerson = useMemo(() => {
+    const m = new Map();
+    for (const r of list) { const x = m.get(r.promoter_id) || { id: r.promoter_id, units: 0, value: 0, interactions: 0, days: 0 }; x.units += r.units; x.value += Number(r.value); x.interactions += r.interactions; x.days += 1; m.set(r.promoter_id, x); }
+    for (const p of people) if (p.active && (store === 'all' || p.store_id === store) && !m.has(p.id)) m.set(p.id, { id: p.id, units: 0, value: 0, interactions: 0, days: 0 });
+    return [...m.values()].sort((a, b) => b.units - a.units);
+  }, [list, people, store]);
+  const perProduct = useMemo(() => {
+    const m = new Map();
+    for (const r of list) for (const s of r.sales || []) { const x = m.get(s.productId) || { title: s.title, qty: 0, value: 0 }; x.qty += s.qty; x.value += s.qty * (s.price || 0); m.set(s.productId, x); }
+    return [...m.values()].sort((a, b) => b.qty - a.qty);
+  }, [list]);
+  const tot = list.reduce((a, r) => ({ units: a.units + r.units, value: a.value + Number(r.value), interactions: a.interactions + r.interactions }), { units: 0, value: 0, interactions: 0 });
+  const maxQty = Math.max(1, ...perProduct.map((p) => p.qty));
+  const pct = (x) => { const p = pById.get(x.id); if (!p?.target_value) return null; return Math.round(((p.target_type === 'value' ? x.value : x.units) / Number(p.target_value)) * 100); };
+  const exportCsv = () => csvOut(`edt-promoter-sales-${month}.csv`, [['Date', 'Promoter', 'Store', 'Units', 'Value', 'People spoken to', 'Products', 'Competitor notes', 'Other notes'],
+    ...list.map((r) => [r.day, pById.get(r.promoter_id)?.name || '', storeName(r.store_id), r.units, r.value, r.interactions, (r.sales || []).map((s) => `${s.title} x${s.qty}`).join('; '), r.competitor_notes, r.notes])]);
+  const shown = onlyComp ? list.filter((r) => r.competitor_notes) : list;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+        <Input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} style={{ width: 180 }} />
+        <Text size={14} color={C.clay} style={{ flex: 1 }}>{`${tot.units} units · ${formatPrice(tot.value) || '₹0'} · ${tot.interactions} people spoken to`}</Text>
+        <Btn kind="light" h={40} icon={<Download size={15} />} onClick={exportCsv} disabled={!list.length}>Sales CSV</Btn>
+      </div>
+      {err && <Notice tone="error">{err}</Notice>}
+      {!rows && !err && <Data>Loading…</Data>}
+      {rows && (
+        <>
+          <section>
+            <Text size={20} style={{ marginBottom: 10 }}>Promoters against target</Text>
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead><tr>{['Promoter', 'Units', 'Value', 'People', 'Days reported', 'Target', 'Reached'].map((h, i) => <th key={h} style={{ ...th, textAlign: i ? 'right' : 'left' }}>{h}</th>)}</tr></thead>
+              <tbody>{perPerson.map((x) => { const p = pById.get(x.id); const pc = pct(x); return (
+                <tr key={x.id} style={{ borderTop: `1px solid ${C.line}` }}>
+                  <td style={{ padding: '10px 0' }}><Text size={15} weight={500} lh={1.2}>{p?.name || 'Removed'}</Text><Data size={10}>{storeName(p?.store_id)}</Data></td>
+                  {[x.units, formatPrice(x.value) || '₹0', x.interactions, x.days, p?.target_value ? (p.target_type === 'value' ? formatPrice(p.target_value) : `${Number(p.target_value)} units`) : '—'].map((v, i) => <td key={i} style={{ textAlign: 'right' }}><Data color={C.ch} size={13}>{v}</Data></td>)}
+                  <td style={{ textAlign: 'right', width: 150 }}>{pc == null ? <Data size={11}>—</Data> : (
+                    <div title={`${pc}% of target`} style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'flex-end' }}>
+                      <div style={{ width: 80, height: 8, background: C.star }}><div style={{ width: `${Math.min(100, pc)}%`, height: '100%', background: C.ch, borderRadius: '0 4px 4px 0' }} /></div>
+                      <Data color={C.ch} size={12} style={{ width: 44 }}>{`${pc}%`}</Data>
+                    </div>)}</td>
+                </tr>); })}</tbody>
+            </table>
+          </section>
+          <section>
+            <Text size={20} style={{ marginBottom: 10 }}>Sold by product</Text>
+            {perProduct.length ? perProduct.map((p) => (
+              <div key={p.title} title={`${p.title}: ${p.qty} units, ${formatPrice(p.value)}`} style={{ display: 'grid', gridTemplateColumns: '220px 1fr 110px', gap: 12, alignItems: 'center', padding: '8px 0', borderTop: `1px solid ${C.line}` }}>
+                <Text size={14}>{p.title}</Text>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><div style={{ height: 12, width: `${(p.qty / maxQty) * 100}%`, minWidth: 2, background: C.ch, borderRadius: '0 4px 4px 0' }} /><Data color={C.ch} size={12}>{p.qty}</Data></div>
+                <Data size={12} style={{ textAlign: 'right' }}>{formatPrice(p.value)}</Data>
+              </div>
+            )) : <Text size={14} color={C.clay}>No sales reported in this month yet. Promoters fill this in on the tablet when they check out.</Text>}
+          </section>
+          <section>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 10 }}>
+              <Text size={20} style={{ flex: 1 }}>Daily reports</Text>
+              <Chip on={onlyComp} onClick={() => setOnlyComp((v) => !v)}>{`With competitor notes · ${list.filter((r) => r.competitor_notes).length}`}</Chip>
+            </div>
+            {shown.map((r) => (
+              <div key={r.id} style={{ display: 'grid', gridTemplateColumns: '120px 180px 1fr', gap: 16, padding: '12px 0', borderTop: `1px solid ${C.line}` }}>
+                <Data size={11}>{dShort(r.day)}</Data>
+                <div><Text size={14} weight={500} lh={1.2}>{pById.get(r.promoter_id)?.name || 'Removed'}</Text><Data size={10}>{storeName(r.store_id)}</Data></div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <Data color={C.ch} size={12}>{`${r.units} units · ${formatPrice(r.value) || '₹0'} · ${r.interactions} people`}</Data>
+                  {(r.sales || []).length > 0 && <Text size={13} color={C.clay}>{r.sales.map((s) => `${s.title} × ${s.qty}`).join(' · ')}</Text>}
+                  {r.competitor_notes && <Text size={14} lh={1.4}><b style={{ fontWeight: 500 }}>Competitors: </b>{r.competitor_notes}</Text>}
+                  {r.notes && <Text size={14} lh={1.4} color={C.clay}>{r.notes}</Text>}
+                </div>
+              </div>
+            ))}
+            {!shown.length && <Text size={14} color={C.clay}>Nothing here yet.</Text>}
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ---------- Time off: approve or reject leave and week-off requests ----------
+function TimeOffView({ leaves, people, store, storeName, reload }) {
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState('');
+  const pById = useMemo(() => new Map(people.map((p) => [p.id, p])), [people]);
+  const list = leaves.filter((l) => store === 'all' || l.store_id === store);
+  const decide = async (l, status) => {
+    const note = status === 'rejected' ? window.prompt('Reason (the promoter sees this) — optional') : '';
+    if (note === null) return;
+    setBusy(l.id); setErr('');
+    try {
+      const { data: u } = await supabase.auth.getUser();
+      must(await supabase.from('leave_requests').update({ status, decided_by: u?.user?.email || null, decided_at: new Date().toISOString(), decision_note: note || null }).eq('id', l.id));
+      await reload();
+    } catch (e) { setErr(e.message); }
+    setBusy('');
+  };
+  const range = (l) => (l.from_date === l.to_date ? dShort(l.from_date) : `${dShort(l.from_date)} – ${dShort(l.to_date)}`);
+  const days = (l) => Math.round((Date.parse(l.to_date) - Date.parse(l.from_date)) / 864e5) + 1;
+  const Row = ({ l }) => (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '12px 0', borderTop: `1px solid ${C.line}`, flexWrap: 'wrap' }}>
+      <div style={{ flex: '1 1 200px' }}><Text size={15} weight={500} lh={1.2}>{pById.get(l.promoter_id)?.name || 'Removed'}</Text><Data size={10}>{storeName(l.store_id)}</Data></div>
+      <div style={{ flex: '2 1 280px' }}>
+        <Text size={15} lh={1.25}>{`${l.kind === 'weekoff' ? 'Week off' : `Leave · ${days(l)} day${days(l) === 1 ? '' : 's'}`} · ${range(l)}`}</Text>
+        {(l.reason || l.decision_note) && <Data size={10}>{[l.reason, l.decision_note && `You: ${l.decision_note}`].filter(Boolean).join(' · ')}</Data>}
+      </div>
+      {l.status === 'pending' ? (
+        <div style={{ display: 'flex', gap: 8 }}>
+          <Btn kind="light" h={40} icon={<X size={15} />} disabled={busy === l.id} onClick={() => decide(l, 'rejected')}>Reject</Btn>
+          <Btn kind="dark" h={40} icon={<Check size={15} />} disabled={busy === l.id} onClick={() => decide(l, 'approved')}>Approve</Btn>
+        </div>
+      ) : (
+        <span style={{ display: 'flex', alignItems: 'center', gap: 6, width: 190, justifyContent: 'flex-end' }}>
+          <Dot color={l.status === 'approved' ? C.ok : C.or} /><Data color={C.ch} size={11}>{l.status === 'approved' ? 'Approved' : 'Rejected'}</Data>
+          <button type="button" onClick={() => decide(l, l.status === 'approved' ? 'rejected' : 'approved')} style={{ background: 'none', border: 0, padding: 0, textDecoration: 'underline', cursor: 'pointer', color: C.clay, fontSize: 12 }}>Change</button>
+        </span>
+      )}
+    </div>
+  );
+  const waiting = list.filter((l) => l.status === 'pending'); const decided = list.filter((l) => l.status !== 'pending');
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+      {err && <Notice tone="error">{err}</Notice>}
+      <section>
+        <Text size={20} style={{ marginBottom: 10 }}>{`Waiting for you · ${waiting.length}`}</Text>
+        {waiting.length ? waiting.map((l) => <Row key={l.id} l={l} />) : <Text size={14} color={C.clay}>Nothing to approve. Promoters ask for leave or their week off from the tablet, after their PIN.</Text>}
+      </section>
+      {decided.length > 0 && <section><Text size={20} style={{ marginBottom: 10 }}>Decided</Text>{decided.slice(0, 60).map((l) => <Row key={l.id} l={l} />)}</section>}
+    </div>
   );
 }

@@ -58,6 +58,9 @@ import android.widget.Toast;
 public class MainActivity extends Activity {
     private static final int RETRY_MS = 5000;
     private static final int CAMERA_REQ = 42;
+    private static final int LOCATION_REQ = 43;
+    private String pendingGeoOrigin;
+    private android.webkit.GeolocationPermissions.Callback pendingGeo;
 
     private WebView web;
     private UsbScope scope; // USB trichoscope for the SUKI hair test
@@ -123,6 +126,19 @@ public class MainActivity extends Activity {
                     }
                 });
             }
+
+            @Override
+            public void onGeolocationPermissionsShowPrompt(String origin, android.webkit.GeolocationPermissions.Callback callback) {
+                // Team check-in saves where the tablet is. Only our own site may ask.
+                if (!BuildConfig.APP_URL.startsWith(String.valueOf(origin).replaceAll("/$", ""))) { callback.invoke(origin, false, false); return; }
+                if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                        || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                    callback.invoke(origin, true, false);
+                } else {
+                    pendingGeoOrigin = origin; pendingGeo = callback;
+                    requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, LOCATION_REQ);
+                }
+            }
         });
 
         web.setWebViewClient(new WebViewClient() {
@@ -151,6 +167,13 @@ public class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        if (code == LOCATION_REQ) {
+            boolean ok = false;
+            for (int r : results) if (r == PackageManager.PERMISSION_GRANTED) ok = true;
+            if (pendingGeo != null) pendingGeo.invoke(pendingGeoOrigin, ok, false);
+            pendingGeo = null;
+            return;
+        }
         if (code != CAMERA_REQ || pendingPermission == null) return;
         if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
             pendingPermission.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});

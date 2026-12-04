@@ -351,3 +351,11 @@ alter table public.products
   add column if not exists specs jsonb not null default '[]',
   add column if not exists compare_label text;
 -- (offers, leads, events tables, content_rev() with offers, and insights() — see migration insights_offers_compare_reviews)
+
+-- ============================================================
+-- v5 · promoter targets, daily sales reports, leave / week off, store transfers, check-in location
+-- (full SQL: migration promoter_sales_leave_transfers)
+-- ============================================================
+alter table public.promoters add column if not exists target_type text not null default 'units', add column if not exists target_value numeric;
+alter table public.attendance add column if not exists lat double precision, add column if not exists lng double precision, add column if not exists accuracy_m int;
+-- tables: daily_reports (one per promoter per day), leave_requests, promoter_transfers — staff-only RLS

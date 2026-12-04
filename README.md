@@ -128,3 +128,9 @@ Hidden on purpose: on a store tablet long-press the **EDT logo** for 2 s → nam
 - **Send to my phone** (tablet product page): QR → `/go` page on the customer's phone with the product, the store code (after a mobile number, if the offer asks) and an edtworld.com link that applies the code (`/discount/<code>?redirect=…`, with UTM tags per store). Links are signed so they can't be edited to another store.
 - **Compare** (tablet): rows from Dashboard → Products → Compare; a product can also be compared with a typical alternative.
 - **Reviews**: rating and count are read from each product page when products sync; featured Loox reviews (4★+) were imported from Shopify and can be hidden per product. Stars show once a product has 5+ reviews.
+
+## Promoters: sales, targets, time off
+
+- **Tablet** (long-press the EDT logo 2 s — a bar shows it's opening → name → PIN): **Check in / out** (selfie, time and the tablet's location) or **My dashboard**. Checking out asks for the day's report: units sold per product, people spoken to, competitor notes. The dashboard shows the monthly target and progress, month-by-month and all-time sales, the month's attendance calendar, and leave / week-off requests with their status.
+- **Dashboard → Team**: Attendance (with a map link per check-in), Sales (promoters against target, by product, daily reports and competitor notes, CSV), Time off (approve / reject), Promoters (monthly target in units or ₹, store; moving a promoter to another store is saved in their store history).
+- Week off: one day per Monday–Sunday week. Leave: up to 30 days per request. Location needs app 1.0.12+ and the tablet's location switched on.

@@ -7,7 +7,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { C, Stage, Badge, VTag, Eyebrow, Data, Display, Text, Bar, Tag, Img, QR, Halftone } from '../../ui/kit.jsx';
 import { useLiveOffers, applyOffers, bannerOf } from '../../lib/offers.js';
-import { withTvDefaults, loopVideos, featureActive, inWindow, formatPrice, sized } from '../../lib/displayDefaults.js';
+import { withTvDefaults, loopVideos, featureActive, inWindow, formatPrice, sized, isPortraitVideo } from '../../lib/displayDefaults.js';
 import { syncCache } from '../../lib/mediaCache.js';
 import { Clip, creditOf } from '../media.jsx';
 import { resolveAppearance } from '../../lib/appearance.js';
@@ -15,7 +15,6 @@ import { resolveAppearance } from '../../lib/appearance.js';
 const PORTRAIT_MS = 14000;
 const HAIR_MS = 22000;
 const BOOTH_STATUS_TIMEOUT_MS = 90000;
-const isPortraitVideo = (v) => (v?.w && v?.h ? v.h > v.w : v?.source === 'instagram');
 
 export default function TvScreen({ bundle, bus, reportStatus, setBusy }) {
   const config = withTvDefaults(bundle.config);
