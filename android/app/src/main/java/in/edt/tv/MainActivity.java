@@ -60,6 +60,7 @@ public class MainActivity extends Activity {
     private static final int CAMERA_REQ = 42;
 
     private WebView web;
+    private UsbScope scope; // USB trichoscope for the SUKI hair test
     private SharedPreferences prefs;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private long lastBack = 0;
@@ -104,6 +105,8 @@ public class MainActivity extends Activity {
         s.setUserAgentString(s.getUserAgentString() + " EDTOffline/" + BuildConfig.VERSION_NAME);
 
         web.addJavascriptInterface(new Bridge(), "EDTApp");
+        scope = new UsbScope(this, web);
+        scope.start();
 
         web.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -255,6 +258,11 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> showPage(url, title, idleSeconds));
         }
         @JavascriptInterface public void closeWeb() { runOnUiThread(MainActivity.this::closePage); }
+        // USB trichoscope (see UsbScope)
+        @JavascriptInterface public String scopeStatus() { return scope == null ? "{\"state\":\"none\"}" : scope.status(); }
+        @JavascriptInterface public void scopeStream(boolean on) { if (scope != null) scope.stream(on); }
+        @JavascriptInterface public String scopeCapture() { return scope == null ? "" : scope.capture(); }
+        @JavascriptInterface public void scopeConnect() { runOnUiThread(() -> { if (scope != null) scope.connect(); }); }
         /** Downloads the newest app build from our site and asks Android to install it. */
         @JavascriptInterface public void installUpdate(String url) {
             runOnUiThread(() -> { if (inKiosk() && !isOwner()) exitKiosk(); Updater.install(MainActivity.this, url, isOwner()); });
@@ -475,6 +483,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
+        if (scope != null) scope.release();
         if (web != null) web.destroy();
         super.onDestroy();
     }

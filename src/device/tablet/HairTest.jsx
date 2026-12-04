@@ -127,6 +127,29 @@ function Scope({ shots, setShots, onBack, onDone, say }) {
   const [ready, setReady] = useState(false);
   const [err, setErr] = useState('');
   const [flash, setFlash] = useState(false);
+  // USB trichoscope through the EDT Offline app (tablets that don't pass USB
+  // cameras to the browser). Used whenever it's connected, unless staff pick
+  // a tablet camera.
+  const imgRef = useRef(null);
+  const native = typeof window !== 'undefined' && typeof window.EDTApp?.scopeStatus === 'function' ? window.EDTApp : null;
+  const [usb, setUsb] = useState(() => { try { return native ? JSON.parse(native.scopeStatus()) : null; } catch { return null; } });
+  const [useUsb, setUseUsb] = useState(true);
+  const usbOn = Boolean(native && usb?.state === 'open' && useUsb);
+  useEffect(() => {
+    if (!native) return undefined;
+    window.__edtScope = (s) => setUsb(s);
+    native.scopeConnect?.();
+    return () => { window.__edtScope = null; };
+  }, [native]);
+  useEffect(() => {
+    if (!usbOn) return undefined;
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    setReady(false); setErr('');
+    window.__edtScopeFrame = (b64) => { if (imgRef.current) imgRef.current.src = `data:image/jpeg;base64,${b64}`; setReady(true); };
+    native.scopeStream(true);
+    return () => { native.scopeStream(false); window.__edtScopeFrame = null; };
+  }, [usbOn, native]);
   const zi = Math.min(shots.length, ZONES.length - 1);
   const zone = ZONES[zi];
   const done = shots.length >= ZONES.length;
@@ -152,7 +175,7 @@ function Scope({ shots, setShots, onBack, onDone, say }) {
     }
   }, []);
 
-  useEffect(() => { start(camId); }, [camId, start]);
+  useEffect(() => { if (!usbOn) start(camId); }, [camId, start, usbOn]);
   useEffect(() => () => streamRef.current?.getTracks().forEach((t) => t.stop()), []);
   useEffect(() => {
     const onChange = async () => setCams((await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput'));
@@ -160,28 +183,41 @@ function Scope({ shots, setShots, onBack, onDone, say }) {
     return () => navigator.mediaDevices?.removeEventListener?.('devicechange', onChange);
   }, []);
 
-  const pick = (id) => { try { localStorage.setItem(SCOPE_KEY, id); } catch {} setCamId(id); };
-  const capture = () => {
-    const v = videoRef.current;
-    if (!v?.videoWidth) return;
-    const side = Math.min(v.videoWidth, v.videoHeight);
+  const pick = (id) => { setUseUsb(false); try { localStorage.setItem(SCOPE_KEY, id); } catch {} setCamId(id); };
+  const keep = (src, w, h) => {
+    const side = Math.min(w, h);
     const out = Math.min(1024, side);
     const c = document.createElement('canvas'); c.width = out; c.height = out;
-    c.getContext('2d').drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, 0, 0, out, out);
+    c.getContext('2d').drawImage(src, (w - side) / 2, (h - side) / 2, side, side, 0, 0, out, out);
     const url = c.toDataURL('image/jpeg', 0.85);
     setFlash(true); setTimeout(() => setFlash(false), 250);
     setShots((s) => [...s.slice(0, zi), { zone: zone.id, base64: url.split(',')[1], preview: url }]);
   };
+  const capture = () => {
+    if (usbOn) {
+      const b64 = native.scopeCapture();
+      if (!b64) return;
+      const im = new Image();
+      im.onload = () => keep(im, im.naturalWidth, im.naturalHeight);
+      im.src = `data:image/jpeg;base64,${b64}`;
+      return;
+    }
+    const v = videoRef.current;
+    if (!v?.videoWidth) return;
+    keep(v, v.videoWidth, v.videoHeight);
+  };
 
   const activeLabel = cams.find((d) => d.deviceId === (streamRef.current?.getVideoTracks()[0]?.getSettings?.().deviceId))?.label || '';
-  const isScope = SCOPE_HINT.test(activeLabel);
+  const isScope = usbOn || SCOPE_HINT.test(activeLabel);
+  const usbNote = native && !usbOn && useUsb ? ({ asking: 'Tap Allow on the screen to use the scope', denied: 'USB access was refused — tap Connect scope', error: 'Scope found but it didn’t start — unplug it and plug it in again' })[usb?.state] : null;
 
   return (
     <div style={{ position: 'absolute', inset: 0, background: C.ch }}>
       <TopBar dark showTv={false} left={<Back dark label="Questions" onClick={onBack} />}
-        right={<Data color={isScope ? C.lime : C.dune} size={11}>{ready ? (isScope ? 'Scope connected' : 'Using a tablet camera') : 'Starting camera…'}</Data>} />
+        right={<Data color={isScope ? C.lime : C.dune} size={11}>{usbNote || (ready ? (isScope ? 'Scope connected' : 'Using a tablet camera') : 'Starting camera…')}</Data>} />
       <div style={{ position: 'absolute', left: 48, top: 100, width: 620, height: 620, borderRadius: '50%', overflow: 'hidden', background: '#000' }}>
-        <video ref={videoRef} playsInline muted style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+        <video ref={videoRef} playsInline muted style={{ width: '100%', height: '100%', objectFit: 'cover', display: usbOn ? 'none' : 'block' }} />
+        {usbOn && <img ref={imgRef} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />}
         {done && shots[ZONES.length - 1] && <img src={shots[ZONES.length - 1].preview} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />}
         {flash && <div style={{ position: 'absolute', inset: 0, background: C.wh, opacity: 0.8 }} />}
         {err && <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 60, textAlign: 'center' }}><Text color={C.wh} size={16}>{err}</Text></div>}
@@ -210,9 +246,12 @@ function Scope({ shots, setShots, onBack, onDone, say }) {
             );
           })}
         </div>
-        {cams.length > 1 && (
+        {(cams.length > 1 || native) && (
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {cams.map((d, k) => <Chip key={d.deviceId || k} dark on={d.deviceId === camId || (!camId && d.label === activeLabel)} onClick={() => pick(d.deviceId)}>{(d.label || `Camera ${k + 1}`).replace(/\s*\(.*\)$/, '').slice(0, 22)}</Chip>)}
+            {native && (usb?.state === 'open'
+              ? <Chip dark on={usbOn} onClick={() => setUseUsb(true)}>{`USB · ${(usb.name || 'Scope').slice(0, 16)}`}</Chip>
+              : <Chip dark on={false} onClick={() => { setUseUsb(true); native.scopeConnect?.(); }}>Connect scope</Chip>)}
+            {cams.map((d, k) => <Chip key={d.deviceId || k} dark on={!usbOn && (d.deviceId === camId || (!camId && d.label === activeLabel))} onClick={() => pick(d.deviceId)}>{(d.label || `Camera ${k + 1}`).replace(/\s*\(.*\)$/, '').slice(0, 22)}</Chip>)}
           </div>
         )}
         <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -220,7 +259,7 @@ function Scope({ shots, setShots, onBack, onDone, say }) {
             ? <Btn kind="lime" h={64} style={{ width: '100%' }} icon={<ScanSearch size={20} />} onClick={onDone}>Read my close-ups</Btn>
             : <Btn kind="lime" h={64} style={{ width: '100%' }} icon={<Camera size={20} />} onClick={capture} disabled={!ready}>Capture</Btn>}
           {!done && shots.length >= 1 && <Btn kind="ondark" h={44} onClick={onDone}>{`Continue with ${shots.length} close-up${shots.length > 1 ? 's' : ''}`}</Btn>}
-          {!ready && !err && <Btn kind="ondark" h={44} icon={<RefreshCw size={16} />} onClick={() => start(camId)}>Retry camera</Btn>}
+          {!ready && !err && <Btn kind="ondark" h={44} icon={<RefreshCw size={16} />} onClick={() => (usbOn ? native.scopeConnect?.() : start(camId))}>Retry camera</Btn>}
         </div>
       </div>
     </div>

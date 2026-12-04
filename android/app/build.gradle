@@ -14,6 +14,8 @@ android {
         versionName "1.0.${runNumber}"
         // The web app this shell loads. Each device pairs itself from there.
         buildConfigField 'String', 'APP_URL', '"https://edt-offline.vercel.app/device"'
+        // Phones/tablets/TVs are ARM; skip the emulator-only x86 libraries of the USB camera library.
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
     }
 
     buildFeatures { buildConfig true }
@@ -46,4 +48,9 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    // USB trichoscope (UVC cameras) for the SUKI hair test.
+    implementation 'com.herohan:UVCAndroid:1.0.13'
 }
