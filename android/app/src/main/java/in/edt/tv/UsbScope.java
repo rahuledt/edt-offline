@@ -61,6 +61,7 @@ final class UsbScope {
     private volatile String key = "";
     private volatile int[] current;
     private volatile boolean retrying = false;
+    private final java.util.ArrayList<int[]> descSizes = new java.util.ArrayList<>(); // {type, w, h} from the camera's descriptors
     private final java.util.ArrayDeque<String> log = new java.util.ArrayDeque<>();
     private android.graphics.SurfaceTexture dummy;
 
@@ -121,7 +122,7 @@ final class UsbScope {
         @Override public void onAttach(UsbDevice d) { note("attach video=" + isVideo(d)); if (isVideo(d) && !"open".equals(state)) select(d); }
         @Override public void onDeviceOpen(UsbDevice d, boolean isFirstOpen) {
             note("device open (permission ok)");
-            if (attempt == 0) note("usb: " + describeUsb(d));
+            if (attempt == 0) { descSizes.clear(); note("usb: " + describeUsb(d)); }
             openWith(attempt);
         }
         @Override public void onCameraOpen(UsbDevice d) {
@@ -169,6 +170,11 @@ final class UsbScope {
         }
         Size best = pickSize(sizes);
         if (best != null) { w.add(new int[] { best.type, best.width, best.height, 0 }); w.add(new int[] { best.type, best.width, best.height, 128 }); }
+        // Sizes the camera itself lists: 1280x720 first (sharp and smooth over USB 2), then bigger, then the rest.
+        java.util.ArrayList<int[]> d = new java.util.ArrayList<>();
+        for (int[] z : descSizes) { boolean dup = false; for (int[] y : d) if (y[0] == z[0] && y[1] == z[1] && y[2] == z[2]) dup = true; if (!dup) d.add(z); }
+        d.sort((a, b) -> Integer.compare(score(a), score(b)));
+        for (int[] z : d) if (z[1] <= 2048) { w.add(new int[] { z[0], z[1], z[2], 0 }); w.add(new int[] { z[0], z[1], z[2], 128 }); }
         w.add(new int[] { 7, 640, 480, 0 });
         w.add(new int[] { 7, 640, 480, 128 });
         w.add(new int[] { 5, 640, 480, 128 });
@@ -178,6 +184,12 @@ final class UsbScope {
         w.add(new int[] { 5, 320, 240, 128 });
         w.add(new int[] { 7, 320, 240, 128 });
         return w.toArray(new int[0][]);
+    }
+
+    private static int score(int[] z) {
+        int area = z[1] * z[2];
+        int ideal = 1280 * 720;
+        return Math.abs(area - ideal) + (z[0] == 7 ? 0 : 5_000_000);
     }
 
     private void openWith(int k) {
@@ -190,7 +202,11 @@ final class UsbScope {
             java.util.ArrayList<Integer> fps = new java.util.ArrayList<>();
             fps.add(30);
             UVCParam param = new UVCParam(new Size(w[0], w[1], w[2], 30, fps), w[3]);
+            width = w[1]; height = w[2];
             helper.openCamera(param);
+            // If the camera never reports back, move on to the next way.
+            main.removeCallbacks(watchdog);
+            main.postDelayed(watchdog, 6000);
         } catch (Throwable t) {
             note("open failed: " + t);
             main.postDelayed(watchdog, 300);
@@ -200,7 +216,7 @@ final class UsbScope {
     // No picture 4 s after starting: close and try the next way.
     private final Runnable watchdog = () -> {
         if (helper == null || frameCount > 0) return;
-        if (!"open".equals(state) && !"asking".equals(state) && !"error".equals(state)) return;
+        if (!"open".equals(state) && !"asking".equals(state) && !"error".equals(state) && !retrying) return;
         note("no frames with way " + attempt);
         retrying = true;
         try { helper.stopPreview(); } catch (Throwable ignored) { }
@@ -241,6 +257,7 @@ final class UsbScope {
                     else if ((st == 0x05 || st == 0x07 || st == 0x11) && len >= 9) {
                         int w = (r[i + 5] & 0xff) | ((r[i + 6] & 0xff) << 8), h = (r[i + 7] & 0xff) | ((r[i + 8] & 0xff) << 8);
                         b.append(w).append('x').append(h).append(' ');
+                        if (st != 0x11) descSizes.add(new int[] { st, w, h });
                     } else if (st != 0x01 && st != 0x0d) b.append("st").append(Integer.toHexString(st)).append(' ');
                 }
                 i += len;
