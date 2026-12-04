@@ -66,7 +66,7 @@ final class UsbScope {
 
     private synchronized void note(String m) {
         log.addLast((SystemClock.uptimeMillis() / 1000 % 10000) + "s " + m);
-        while (log.size() > 14) log.removeFirst();
+        while (log.size() > 24) log.removeFirst();
     }
 
     UsbScope(Activity activity, WebView web) {
@@ -121,6 +121,7 @@ final class UsbScope {
         @Override public void onAttach(UsbDevice d) { note("attach video=" + isVideo(d)); if (isVideo(d) && !"open".equals(state)) select(d); }
         @Override public void onDeviceOpen(UsbDevice d, boolean isFirstOpen) {
             note("device open (permission ok)");
+            if (attempt == 0) note("usb: " + describeUsb(d));
             openWith(attempt);
         }
         @Override public void onCameraOpen(UsbDevice d) {
@@ -207,6 +208,51 @@ final class UsbScope {
         attempt++;
         main.postDelayed(() -> openWith(attempt), 900);
     };
+
+    // What the camera says about its video (formats, frame sizes, endpoint types), from its raw USB descriptors.
+    private String describeUsb(UsbDevice d) {
+        android.hardware.usb.UsbDeviceConnection c = null;
+        try {
+            android.hardware.usb.UsbManager um = (android.hardware.usb.UsbManager) activity.getSystemService(android.content.Context.USB_SERVICE);
+            c = um.openDevice(d);
+            if (c == null) return "can't open";
+            byte[] r = c.getRawDescriptors();
+            if (r == null) return "no descriptors";
+            StringBuilder b = new StringBuilder();
+            int cls = -1, sub = -1, alt = 0;
+            for (int i = 0; i + 1 < r.length; ) {
+                int len = r[i] & 0xff, type = r[i + 1] & 0xff;
+                if (len < 2 || i + len > r.length) break;
+                if (type == 0x01 && len >= 18) b.append("usb").append(Integer.toHexString((r[i + 3] & 0xff)) ).append('.').append(Integer.toHexString(r[i + 2] & 0xff)).append(' ');
+                else if (type == 0x04 && len >= 9) {
+                    cls = r[i + 5] & 0xff; sub = r[i + 6] & 0xff; alt = r[i + 3] & 0xff;
+                    b.append("|if").append(r[i + 2] & 0xff).append('.').append(alt).append(" c").append(cls).append('/').append(sub).append(' ');
+                } else if (type == 0x05 && len >= 7 && cls == 14) {
+                    int at = r[i + 3] & 3; int mps = (r[i + 4] & 0xff) | ((r[i + 5] & 0xff) << 8);
+                    b.append(at == 1 ? "iso" : at == 2 ? "bulk" : at == 3 ? "int" : "ctl").append(mps & 0x7ff);
+                    if ((mps >> 11) != 0) b.append('x').append(1 + (mps >> 11));
+                    b.append(' ');
+                } else if (type == 0x24 && cls == 14 && sub == 2 && len >= 3) {
+                    int st = r[i + 2] & 0xff;
+                    if (st == 0x04) b.append("FMT-YUV ");
+                    else if (st == 0x06) b.append("FMT-MJPEG ");
+                    else if (st == 0x10) b.append("FMT-FRAMEBASED ");
+                    else if (st == 0x12) b.append("FMT-STREAM ");
+                    else if ((st == 0x05 || st == 0x07 || st == 0x11) && len >= 9) {
+                        int w = (r[i + 5] & 0xff) | ((r[i + 6] & 0xff) << 8), h = (r[i + 7] & 0xff) | ((r[i + 8] & 0xff) << 8);
+                        b.append(w).append('x').append(h).append(' ');
+                    } else if (st != 0x01 && st != 0x0d) b.append("st").append(Integer.toHexString(st)).append(' ');
+                }
+                i += len;
+            }
+            String out = b.toString().trim();
+            return out.length() > 700 ? out.substring(0, 700) : out;
+        } catch (Throwable t) {
+            return "error " + t;
+        } finally {
+            if (c != null) try { c.close(); } catch (Throwable ignored) { }
+        }
+    }
 
     private static String describe(List<Size> list) {
         if (list == null) return "none";
