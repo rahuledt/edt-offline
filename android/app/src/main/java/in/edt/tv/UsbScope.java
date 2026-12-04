@@ -137,7 +137,9 @@ final class UsbScope {
         return best;
     }
 
-    private final IFrameCallback frames = buf -> {
+    private final IFrameCallback frames = this::onFrame;
+
+    private void onFrame(java.nio.ByteBuffer buf) {
         int n = buf.remaining();
         byte[] b = new byte[n];
         buf.get(b);
@@ -157,7 +159,7 @@ final class UsbScope {
                 encoding = false;
             }
         });
-    };
+    }
 
     private String jpeg(byte[] nv21, int quality) {
         int w = width, h = height;
