@@ -18,6 +18,7 @@ import com.herohan.uvcapp.ICameraHelper;
 import com.serenegiant.usb.IFrameCallback;
 import com.serenegiant.usb.Size;
 import com.serenegiant.usb.UVCCamera;
+import com.serenegiant.usb.UVCParam;
 import com.serenegiant.utils.UVCUtils;
 
 import org.json.JSONObject;
@@ -54,8 +55,12 @@ final class UsbScope {
     private volatile boolean encoding = false;
     private long lastSent = 0;
     private volatile int frameCount = 0;
-    private volatile int attempt = 0;          // 0 = best size, 1 = camera's own default + a preview surface
+    private volatile int attempt = 0;          // which way of starting the camera we're trying (see ways())
+    private android.content.SharedPreferences prefs;
     private volatile List<Size> sizes;
+    private volatile String key = "";
+    private volatile int[] current;
+    private volatile boolean retrying = false;
     private final java.util.ArrayDeque<String> log = new java.util.ArrayDeque<>();
     private android.graphics.SurfaceTexture dummy;
 
@@ -70,6 +75,7 @@ final class UsbScope {
     }
 
     void start() {
+        prefs = activity.getSharedPreferences("usbscope", 0);
         try {
             UVCUtils.init(activity.getApplication());
             helper = new CameraHelper();
@@ -104,6 +110,8 @@ final class UsbScope {
     private void select(UsbDevice d) {
         note("select " + label(d) + " vid=" + d.getVendorId() + " pid=" + d.getProductId());
         name = label(d);
+        key = d.getVendorId() + ":" + d.getProductId();
+        attempt = 0;
         state = "asking";
         emit();
         try { helper.selectDevice(d); } catch (Throwable t) { state = "error"; emit(); }
@@ -113,57 +121,91 @@ final class UsbScope {
         @Override public void onAttach(UsbDevice d) { note("attach video=" + isVideo(d)); if (isVideo(d) && !"open".equals(state)) select(d); }
         @Override public void onDeviceOpen(UsbDevice d, boolean isFirstOpen) {
             note("device open (permission ok)");
-            try { helper.openCamera(); } catch (Throwable t) { note("openCamera failed: " + t); state = "error"; emit(); }
+            openWith(attempt);
         }
         @Override public void onCameraOpen(UsbDevice d) {
             try {
-                sizes = helper.getSupportedSizeList();
-                note("camera open, sizes: " + describe(sizes));
+                List<Size> got = helper.getSupportedSizeList();
+                if (got != null && !got.isEmpty()) sizes = got;
+                int formats = -1;
+                try { formats = helper.getSupportedFormatList() == null ? -1 : helper.getSupportedFormatList().size(); } catch (Throwable ignored) { }
+                retrying = false;
+                note("camera open (way " + attempt + "), formats " + formats + ", sizes: " + describe(got));
                 frameCount = 0;
-                // Frames are asked for before and after starting, as libraries differ.
                 helper.setFrameCallback(frames, UVCCamera.PIXEL_FORMAT_NV21);
-                if (attempt == 0) {
-                    Size best = pickSize(sizes);
-                    if (best != null) { helper.setPreviewSize(best); note("size " + best.width + "x" + best.height + " type " + best.type); }
-                } else {
-                    // Safe mode: camera's own default size, and a hidden preview surface.
-                    if (dummy == null) { dummy = new android.graphics.SurfaceTexture(false); dummy.setDefaultBufferSize(640, 480); }
-                    helper.addSurface(dummy, false);
-                    note("safe mode: default size + preview surface");
-                }
+                if (dummy == null) { dummy = new android.graphics.SurfaceTexture(false); dummy.setDefaultBufferSize(640, 480); }
+                try { helper.addSurface(dummy, false); } catch (Throwable ignored) { }
                 helper.startPreview();
                 helper.setFrameCallback(frames, UVCCamera.PIXEL_FORMAT_NV21);
                 Size s = helper.getPreviewSize();
-                if (s != null) { width = s.width; height = s.height; }
+                if (s != null && s.width > 0) { width = s.width; height = s.height; }
+                else if (current != null) { width = current[1]; height = current[2]; }
                 state = "open";
-                main.postDelayed(watchdog, 5000);
+                main.removeCallbacks(watchdog);
+                main.postDelayed(watchdog, 4000);
             } catch (Throwable t) {
                 note("start failed: " + t);
-                state = "error";
+                main.removeCallbacks(watchdog);
+                main.postDelayed(watchdog, 300);
             }
             emit();
         }
-        @Override public void onCameraClose(UsbDevice d) { last = null; if ("open".equals(state)) { state = "none"; emit(); } }
+        @Override public void onCameraClose(UsbDevice d) { last = null; if (!retrying && "open".equals(state)) { state = "none"; emit(); } }
         @Override public void onDeviceClose(UsbDevice d) { }
         @Override public void onDetach(UsbDevice d) { last = null; state = "none"; emit(); }
         @Override public void onCancel(UsbDevice d) { note("usb permission refused"); state = "denied"; emit(); }
         @Override public void onError(UsbDevice d, CameraException e) { note("error: " + e); state = "error"; emit(); }
     };
 
-    // No picture 5 s after starting: try once more in safe mode.
-    private final Runnable watchdog = () -> {
-        if (!"open".equals(state) || frameCount > 0 || helper == null) return;
-        if (attempt == 0) {
-            attempt = 1;
-            note("no frames in 5 s — restarting in safe mode");
-            try { helper.stopPreview(); } catch (Throwable ignored) { }
-            try { helper.closeCamera(); } catch (Throwable ignored) { }
-            main.postDelayed(() -> { try { helper.openCamera(); } catch (Throwable t) { note("reopen failed: " + t); } }, 800);
-        } else {
-            note("still no frames in safe mode");
-            state = "noframes";
-            emit();
+    // Ways to start a camera, tried in order until frames arrive:
+    // {frame type (7 MJPEG, 5 YUYV), width, height, quirks (128 = fix USB bandwidth for cheap cameras)}.
+    private int[][] ways() {
+        java.util.ArrayList<int[]> w = new java.util.ArrayList<>();
+        String saved = prefs == null ? null : prefs.getString("way:" + key, null);
+        if (saved != null) {
+            String[] p = saved.split(",");
+            try { w.add(new int[] { Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2]), Integer.parseInt(p[3]) }); } catch (Exception ignored) { }
         }
+        Size best = pickSize(sizes);
+        if (best != null) { w.add(new int[] { best.type, best.width, best.height, 0 }); w.add(new int[] { best.type, best.width, best.height, 128 }); }
+        w.add(new int[] { 7, 640, 480, 0 });
+        w.add(new int[] { 7, 640, 480, 128 });
+        w.add(new int[] { 5, 640, 480, 128 });
+        w.add(new int[] { 7, 1280, 720, 128 });
+        w.add(new int[] { 7, 1920, 1080, 128 });
+        w.add(new int[] { 7, 1280, 960, 128 });
+        w.add(new int[] { 5, 320, 240, 128 });
+        w.add(new int[] { 7, 320, 240, 128 });
+        return w.toArray(new int[0][]);
+    }
+
+    private void openWith(int k) {
+        int[][] all = ways();
+        if (k >= all.length) { retrying = false; note("no way of starting gave a picture"); state = "noframes"; emit(); return; }
+        int[] w = all[k];
+        current = w;
+        note("try way " + k + ": " + (w[0] == 7 ? "MJPEG " : "YUYV ") + w[1] + "x" + w[2] + (w[3] != 0 ? " +bandwidth fix" : ""));
+        try {
+            java.util.ArrayList<Integer> fps = new java.util.ArrayList<>();
+            fps.add(30);
+            UVCParam param = new UVCParam(new Size(w[0], w[1], w[2], 30, fps), w[3]);
+            helper.openCamera(param);
+        } catch (Throwable t) {
+            note("open failed: " + t);
+            main.postDelayed(watchdog, 300);
+        }
+    }
+
+    // No picture 4 s after starting: close and try the next way.
+    private final Runnable watchdog = () -> {
+        if (helper == null || frameCount > 0) return;
+        if (!"open".equals(state) && !"asking".equals(state) && !"error".equals(state)) return;
+        note("no frames with way " + attempt);
+        retrying = true;
+        try { helper.stopPreview(); } catch (Throwable ignored) { }
+        try { helper.closeCamera(); } catch (Throwable ignored) { }
+        attempt++;
+        main.postDelayed(() -> openWith(attempt), 900);
     };
 
     private static String describe(List<Size> list) {
@@ -206,10 +248,18 @@ final class UsbScope {
         byte[] b = new byte[n];
         buf.get(b);
         last = b;
-        if (frameCount++ == 0) note("first frame: " + n + " bytes, preview " + width + "x" + height);
+        if (frameCount++ == 0) {
+            note("first frame: " + n + " bytes, preview " + width + "x" + height);
+            int[] w = current;
+            if (w != null && prefs != null) prefs.edit().putString("way:" + key, w[0] + "," + w[1] + "," + w[2] + "," + w[3]).apply();
+        }
         // Size from the frame itself, in case the reported size is out of date.
-        if (n != width * height * 3 / 2 && sizes != null) {
-            for (Size z : sizes) if (z.width * z.height * 3 / 2 == n) { width = z.width; height = z.height; break; }
+        if (n != width * height * 3 / 2) {
+            boolean fixed = false;
+            if (sizes != null) for (Size z : sizes) if (z.width * z.height * 3 / 2 == n) { width = z.width; height = z.height; fixed = true; break; }
+            if (!fixed) for (int[] z : new int[][] { {640,480},{1280,720},{1920,1080},{1280,960},{320,240},{800,600},{1024,768},{1600,1200} }) {
+                if (z[0] * z[1] * 3 / 2 == n) { width = z[0]; height = z[1]; break; }
+            }
         }
         if (!streaming || encoding) return;
         long now = SystemClock.uptimeMillis();
