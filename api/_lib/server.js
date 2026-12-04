@@ -175,12 +175,16 @@ export async function loadCatalog({ onlyActive = true, storeId = null } = {}) {
 }
 
 // ---------- dashboard staff ----------
+export const STAFF_DOMAIN = 'edtlife.com';
 export async function staffEmail(req) {
   const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
   must(token, 401, 'Not signed in');
   const { data, error } = await db().auth.getUser(token);
   must(!error && data?.user?.email, 401, 'Session expired — sign in again');
   const email = data.user.email.toLowerCase();
+  // Anyone at the company signing in with Google, or anyone on the staff list.
+  const providers = data.user.app_metadata?.providers || [data.user.app_metadata?.provider];
+  if (email.endsWith(`@${STAFF_DOMAIN}`) && providers.includes('google')) return email;
   const { data: staff } = await db().from('staff').select('email').ilike('email', email).maybeSingle();
   must(staff, 403, `${email} is not on the staff list`);
   return email;
