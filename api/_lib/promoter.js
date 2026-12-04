@@ -55,6 +55,8 @@ async function dashboard(p, d, month) {
   const today = istDay();
   const m = MONTH.test(month || '') ? month : today.slice(0, 7);
   const mStart = `${m}-01`; const mEnd = `${nextMonth(m)}-01`;
+  const { data: mt } = await sb.from('promoter_targets').select('target_type, target_value').eq('promoter_id', p.id).eq('month', m).maybeSingle();
+  const target = mt ? { type: mt.target_type, value: Number(mt.target_value) } : p.target_value ? { type: p.target_type, value: Number(p.target_value) } : null;
   const [att, reports, leaves, products, store] = await Promise.all([
     sb.from('attendance').select('kind, created_at').eq('promoter_id', p.id).gte('created_at', dayStartIso(mStart)).lt('created_at', dayStartIso(mEnd)).order('created_at'),
     sb.from('daily_reports').select('day, sales, units, value, interactions, competitor_notes, notes').eq('promoter_id', p.id).order('day'),
@@ -92,7 +94,7 @@ async function dashboard(p, d, month) {
   const todayAtt = days[today];
   const lastToday = attRows.filter((a) => istDay(Date.parse(a.created_at)) === today).pop();
   return {
-    promoter: { id: p.id, name: p.name, store: store.data?.name || null, shiftStart: p.shift_start, target: p.target_value ? { type: p.target_type, value: Number(p.target_value) } : null },
+    promoter: { id: p.id, name: p.name, store: store.data?.name || null, shiftStart: p.shift_start, target },
     today: { day: today, in: lastToday?.kind === 'in', firstIn: todayAtt?.in || null, lastOut: todayAtt?.out || null, report: repRows.find((r) => r.day === today) || null },
     month: {
       key: m, ...(byMonth.get(m) || { units: 0, value: 0, interactions: 0, days: 0 }),

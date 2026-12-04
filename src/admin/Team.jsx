@@ -140,6 +140,7 @@ export default function Team({ data }) {
         </div>
       )}
 
+      {view === 'people' && <Transfers people={people || []} store={store} storeName={storeName} />}
       {edit && <PromoterSheet p={edit} stores={data.stores} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); loadPeople(); }} />}
       {photo && (
         <div onClick={() => setPhoto(null)} style={{ position: 'fixed', inset: 0, zIndex: 90, background: 'rgba(19,19,19,.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'zoom-out' }}>
@@ -176,9 +177,10 @@ function PromoterSheet({ p, stores, onClose, onSaved }) {
         </div>
         {moving && <Field label={`Moving from ${sName(p.store_id)} to ${sName(f.storeId)}`} hint="Saved in this promoter’s transfer history. Their sales and attendance stay with them."><Input value={f.transferNote} onChange={set('transferNote')} placeholder="Reason (optional)" /></Field>}
         <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end' }}>
-          <Field label="Monthly sales target" hint="The promoter sees this and their progress when they check out." style={{ flex: 1 }}><Input type="number" min="0" value={f.targetValue} onChange={set('targetValue')} placeholder={f.targetType === 'value' ? 'e.g. 500000' : 'e.g. 40'} /></Field>
+          <Field label="Default monthly target" hint="Used for any month that has no target of its own (set those below)." style={{ flex: 1 }}><Input type="number" min="0" value={f.targetValue} onChange={set('targetValue')} placeholder={f.targetType === 'value' ? 'e.g. 500000' : 'e.g. 40'} /></Field>
           <div style={{ paddingBottom: 22 }}><Segmented value={f.targetType} onChange={(v) => setF((x) => ({ ...x, targetType: v }))} options={[['units', 'Units'], ['value', '₹ value']]} /></div>
         </div>
+        {p.id && <MonthTargets promoterId={p.id} />}
         <Field label={p.id ? 'New PIN (leave empty to keep)' : 'PIN'} hint="4 digits. They type it on the tablet before the selfie."><Input value={f.pin} onChange={(e) => setF((x) => ({ ...x, pin: e.target.value.replace(/\D/g, '').slice(0, 4) }))} inputMode="numeric" placeholder="••••" style={{ letterSpacing: '0.3em', width: 140 }} /></Field>
         {p.id && <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}><div style={{ flex: 1 }}><Text size={15}>Active</Text><Data size={10}>Inactive promoters don’t appear on the tablet</Data></div><Toggle on={f.active} onChange={(v) => setF((x) => ({ ...x, active: v }))} label="Active" /></div>}
         {moves.length > 0 && (
@@ -229,7 +231,11 @@ function SalesView({ people, store, storeName }) {
   }, [list]);
   const tot = list.reduce((a, r) => ({ units: a.units + r.units, value: a.value + Number(r.value), interactions: a.interactions + r.interactions }), { units: 0, value: 0, interactions: 0 });
   const maxQty = Math.max(1, ...perProduct.map((p) => p.qty));
-  const pct = (x) => { const p = pById.get(x.id); if (!p?.target_value) return null; return Math.round(((p.target_type === 'value' ? x.value : x.units) / Number(p.target_value)) * 100); };
+  // This month's target per promoter: the month's own target, else their default.
+  const [mTargets, setMTargets] = useState([]);
+  useEffect(() => { supabase.from('promoter_targets').select('*').eq('month', month).then((r) => setMTargets(r.data || [])); }, [month]);
+  const targetOf = (id) => { const t = mTargets.find((x) => x.promoter_id === id); const p = pById.get(id); return t ? { type: t.target_type, value: Number(t.target_value) } : p?.target_value ? { type: p.target_type, value: Number(p.target_value) } : null; };
+  const pct = (x) => { const t = targetOf(x.id); return t ? Math.round(((t.type === 'value' ? x.value : x.units) / t.value) * 100) : null; };
   const exportCsv = () => csvOut(`edt-promoter-sales-${month}.csv`, [['Date', 'Promoter', 'Store', 'Units', 'Value', 'People spoken to', 'Products', 'Competitor notes', 'Other notes'],
     ...list.map((r) => [r.day, pById.get(r.promoter_id)?.name || '', storeName(r.store_id), r.units, r.value, r.interactions, (r.sales || []).map((s) => `${s.title} x${s.qty}`).join('; '), r.competitor_notes, r.notes])]);
   const shown = onlyComp ? list.filter((r) => r.competitor_notes) : list;
@@ -251,7 +257,7 @@ function SalesView({ people, store, storeName }) {
               <tbody>{perPerson.map((x) => { const p = pById.get(x.id); const pc = pct(x); return (
                 <tr key={x.id} style={{ borderTop: `1px solid ${C.line}` }}>
                   <td style={{ padding: '10px 0' }}><Text size={15} weight={500} lh={1.2}>{p?.name || 'Removed'}</Text><Data size={10}>{storeName(p?.store_id)}</Data></td>
-                  {[x.units, formatPrice(x.value) || '₹0', x.interactions, x.days, p?.target_value ? (p.target_type === 'value' ? formatPrice(p.target_value) : `${Number(p.target_value)} units`) : '—'].map((v, i) => <td key={i} style={{ textAlign: 'right' }}><Data color={C.ch} size={13}>{v}</Data></td>)}
+                  {[x.units, formatPrice(x.value) || '₹0', x.interactions, x.days, targetOf(x.id) ? (targetOf(x.id).type === 'value' ? formatPrice(targetOf(x.id).value) : `${targetOf(x.id).value} units`) : '—'].map((v, i) => <td key={i} style={{ textAlign: 'right' }}><Data color={C.ch} size={13}>{v}</Data></td>)}
                   <td style={{ textAlign: 'right', width: 150 }}>{pc == null ? <Data size={11}>—</Data> : (
                     <div title={`${pc}% of target`} style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'flex-end' }}>
                       <div style={{ width: 80, height: 8, background: C.star }}><div style={{ width: `${Math.min(100, pc)}%`, height: '100%', background: C.ch, borderRadius: '0 4px 4px 0' }} /></div>
@@ -344,5 +350,70 @@ function TimeOffView({ leaves, people, store, storeName, reload }) {
       </section>
       {decided.length > 0 && <section><Text size={20} style={{ marginBottom: 10 }}>Decided</Text>{decided.slice(0, 60).map((l) => <Row key={l.id} l={l} />)}</section>}
     </div>
+  );
+}
+
+// Targets month by month (month + year picker). The promoter sees the target of the current month.
+function MonthTargets({ promoterId }) {
+  const now = istDay(new Date()).slice(0, 7);
+  const [rows, setRows] = useState([]);
+  const [month, setMonth] = useState(now);
+  const [type, setType] = useState('units');
+  const [value, setValue] = useState('');
+  const [err, setErr] = useState('');
+  const load = () => supabase.from('promoter_targets').select('*').eq('promoter_id', promoterId).order('month', { ascending: false }).then((r) => setRows(r.data || []));
+  useEffect(() => { load(); }, [promoterId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const t = rows.find((r) => r.month === month); setValue(t ? String(Number(t.target_value)) : ''); if (t) setType(t.target_type); }, [month, rows]);
+  const save = async () => {
+    setErr('');
+    try {
+      if (!(Number(value) > 0)) throw new Error('Enter the target');
+      must(await supabase.from('promoter_targets').upsert({ promoter_id: promoterId, month, target_type: type, target_value: Number(value), updated_at: new Date().toISOString() }));
+      await load();
+    } catch (e) { setErr(e.message); }
+  };
+  const remove = async (m) => { must(await supabase.from('promoter_targets').delete().eq('promoter_id', promoterId).eq('month', m)); load(); };
+  const label = (m) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+  return (
+    <Field label="Target for a month" hint="Pick the month and year, enter the target, press Set. Saved straight away.">
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <Input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} style={{ width: 170 }} />
+        <Input type="number" min="0" value={value} onChange={(e) => setValue(e.target.value)} placeholder={type === 'value' ? '₹' : 'Units'} style={{ width: 120 }} />
+        <Segmented value={type} onChange={setType} options={[['units', 'Units'], ['value', '₹']]} />
+        <Btn kind="dark" h={44} onClick={save}>Set</Btn>
+      </div>
+      {err && <Text size={13} color={C.or} style={{ marginTop: 6 }}>{err}</Text>}
+      <div style={{ marginTop: 8 }}>
+        {rows.map((r) => (
+          <div key={r.month} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '7px 0', borderTop: `1px solid ${C.line}` }}>
+            <button type="button" onClick={() => setMonth(r.month)} style={{ flex: 1, textAlign: 'left', background: 'none', border: 0, padding: 0, cursor: 'pointer' }}><Text size={14}>{`${label(r.month)}${r.month === now ? ' · this month' : ''}`}</Text></button>
+            <Data color={C.ch} size={12}>{r.target_type === 'value' ? formatPrice(r.target_value) : `${Number(r.target_value)} units`}</Data>
+            <button type="button" onClick={() => remove(r.month)} title="Remove" style={{ background: 'none', border: 0, cursor: 'pointer', padding: 4, display: 'flex' }}><X size={14} /></button>
+          </div>
+        ))}
+      </div>
+    </Field>
+  );
+}
+
+// Every store move, newest first (also shown per promoter inside their sheet).
+function Transfers({ people, store, storeName }) {
+  const [rows, setRows] = useState([]);
+  useEffect(() => { supabase.from('promoter_transfers').select('*').order('created_at', { ascending: false }).limit(200).then((r) => setRows(r.data || [])); }, [people]);
+  const name = new Map(people.map((p) => [p.id, p.name]));
+  const list = rows.filter((m) => m.from_store_id && (store === 'all' || m.from_store_id === store || m.to_store_id === store));
+  if (!list.length) return null;
+  return (
+    <section style={{ marginTop: 28 }}>
+      <Text size={20} style={{ marginBottom: 10 }}>{`Store transfers · ${list.length}`}</Text>
+      {list.map((m) => (
+        <div key={m.id} style={{ display: 'grid', gridTemplateColumns: '120px 200px 1fr auto', gap: 16, padding: '10px 0', borderTop: `1px solid ${C.line}`, alignItems: 'baseline' }}>
+          <Data size={11}>{new Date(m.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</Data>
+          <Text size={15} weight={500}>{name.get(m.promoter_id) || 'Removed'}</Text>
+          <Text size={15}>{`${storeName(m.from_store_id)} → ${m.to_store_id ? storeName(m.to_store_id) : 'Any store'}`}</Text>
+          <Data size={10}>{[m.note, m.moved_by].filter(Boolean).join(' · ')}</Data>
+        </div>
+      ))}
+    </section>
   );
 }

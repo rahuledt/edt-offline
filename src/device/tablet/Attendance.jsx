@@ -2,7 +2,7 @@
 // EDT logo for 2 s). Name → PIN → check in/out (selfie + location) or just
 // open their own dashboard. Checking out asks for the day's report first.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Camera, Delete, LayoutDashboard, LogIn, LogOut, X } from 'lucide-react';
+import { ArrowLeft, Camera, Check, Delete, LayoutDashboard, LogIn, LogOut, X } from 'lucide-react';
 import { C, SANS, Eyebrow, Data, Display, Text, Btn } from '../../ui/kit.jsx';
 import { blobToBase64 } from '../../lib/deviceApi.js';
 import { canvasToWebp } from '../../lib/webp.js';
@@ -29,6 +29,8 @@ export default function Attendance({ api, onClose }) {
     return () => { clearTimeout(t); window.removeEventListener('pointerdown', reset, true); window.removeEventListener('keydown', reset, true); };
   }, [onClose, idleMs]);
 
+  useEffect(() => { if (step === 'done') { const t = setTimeout(onClose, 4000); return () => clearTimeout(t); } return undefined; }, [step, onClose]);
+
   const call = useCallback((action, extra = {}) => api(action, { promoterId: who.id, pin, ...extra }), [api, who, pin]);
 
   // PIN typed: check it and load their dashboard before anything else.
@@ -42,8 +44,7 @@ export default function Attendance({ api, onClose }) {
     try {
       const r = await call('attend', { imageBase64: await blobToBase64(blob), mime: blob.type, ...(where || {}) });
       setDone(r);
-      setMe(await call('me').catch(() => me));
-      setStep(r.kind === 'out' ? 'report' : 'home');
+      if (r.kind === 'out') { setMe(await call('me').catch(() => me)); setStep('report'); } else setStep('done');
     } catch (e) { setErr(e.message); setStep('photo'); }
   };
 
@@ -59,7 +60,7 @@ export default function Attendance({ api, onClose }) {
   return (
     <div className="edt-fade" style={{ position: 'absolute', inset: 0, zIndex: 55, background: C.ch, color: C.wh }}>
       <div style={{ position: 'absolute', left: 32, right: 32, top: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 2 }}>
-        {step === 'pick' || step === 'home'
+        {step === 'pick' || step === 'home' || step === 'done'
           ? <Eyebrow color={C.dune}>{step === 'home' ? `Team · ${who.name}${me?.promoter.store ? ` · ${me.promoter.store}` : ''}` : 'Team · check in / out'}</Eyebrow>
           : <button type="button" onClick={back} style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'transparent', border: 0, color: C.wh, cursor: 'pointer', height: 44 }}><ArrowLeft size={20} /><Data color={C.wh} size={12}>{step === 'report' ? 'Skip for now' : 'Back'}</Data></button>}
         <Btn kind="ondark" h={44} icon={<X size={16} />} onClick={onClose}>{step === 'home' ? 'Done' : 'Close'}</Btn>
@@ -105,6 +106,14 @@ export default function Attendance({ api, onClose }) {
 
       {step === 'report' && me && (
         <DayReport me={me} title={`Before you go, ${first}.`} onSave={async (body) => { setMe(await call('report', body)); setStep('home'); }} />
+      )}
+
+      {step === 'done' && done && (
+        <div className="edt-in" style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 18 }}>
+          <span style={{ width: 88, height: 88, borderRadius: '50%', background: C.lime, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Check size={44} color={C.ch} /></span>
+          <Display size={56} color={C.wh}>{`Good ${new Date().getHours() < 12 ? 'morning' : 'day'}, ${first}.`}</Display>
+          <Data color={done.late ? C.or : C.dune} size={14}>{`Checked in at ${time(done.at)}${done.late ? ' · after shift start' : ''}`}</Data>
+        </div>
       )}
 
       {step === 'home' && me && (
@@ -161,26 +170,20 @@ function Selfie({ who, saving, err, onShot }) {
       .catch((e) => setCamErr(e?.message || 'Camera not available'));
     return () => { dead = true; stream.current?.getTracks().forEach((t) => t.stop()); };
   }, []);
-  useEffect(() => {
-    if (count === null) return undefined;
-    if (count === 0) {
-      const v = ref.current;
-      const side = Math.min(v.videoWidth, v.videoHeight); const out = Math.min(720, side);
-      const c = document.createElement('canvas'); c.width = out; c.height = out;
-      const ctx = c.getContext('2d'); ctx.translate(out, 0); ctx.scale(-1, 1);
-      ctx.drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, 0, 0, out, out);
-      setCount(null);
-      canvasToWebp(c, 0.8).then((b) => onShot(b, where.current));
-      return undefined;
-    }
-    const t = setTimeout(() => setCount((n) => n - 1), 800);
-    return () => clearTimeout(t);
-  }, [count, onShot]);
+  const shoot = () => {
+    const v = ref.current;
+    if (!v?.videoWidth) return;
+    const side = Math.min(v.videoWidth, v.videoHeight); const out = Math.min(720, side);
+    const c = document.createElement('canvas'); c.width = out; c.height = out;
+    const ctx = c.getContext('2d'); ctx.translate(out, 0); ctx.scale(-1, 1);
+    ctx.drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, 0, 0, out, out);
+    setCount(0);
+    canvasToWebp(c, 0.8).then((b) => onShot(b, where.current));
+  };
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 64 }}>
       <div style={{ width: 520, height: 520, position: 'relative', overflow: 'hidden', borderRadius: '50%', background: '#000' }}>
         <video ref={ref} playsInline muted style={{ width: '100%', height: '100%', objectFit: 'cover', transform: 'scaleX(-1)' }} />
-        {count !== null && count > 0 && <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Display size={180} color={C.wh}>{count}</Display></div>}
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16, width: 380 }}>
         <Eyebrow color={C.dune}>{who.in ? 'Checking out' : 'Checking in'}</Eyebrow>
@@ -188,7 +191,7 @@ function Selfie({ who, saving, err, onShot }) {
         <Text size={15} color={C.dune} lh={1.45}>Look at the camera. The photo, time and this tablet’s location are saved for your attendance record.</Text>
         <Data color={geo === 'ok' ? C.lime : C.muteD} size={11}>{geo === 'ok' ? 'Location found' : geo === 'finding' ? 'Finding location…' : 'Location not available on this tablet'}</Data>
         {(camErr || err) && <Text size={14} color={C.or}>{camErr || err}</Text>}
-        <Btn kind={who.in ? 'white' : 'lime'} h={64} icon={<Camera size={20} />} disabled={saving || count !== null || Boolean(camErr)} onClick={() => setCount(3)}>
+        <Btn kind={who.in ? 'white' : 'lime'} h={64} icon={<Camera size={20} />} disabled={saving || count !== null || Boolean(camErr)} onClick={shoot}>
           {saving ? 'Saving…' : who.in ? 'Check out' : 'Check in'}
         </Btn>
       </div>

@@ -359,3 +359,5 @@ alter table public.products
 alter table public.promoters add column if not exists target_type text not null default 'units', add column if not exists target_value numeric;
 alter table public.attendance add column if not exists lat double precision, add column if not exists lng double precision, add column if not exists accuracy_m int;
 -- tables: daily_reports (one per promoter per day), leave_requests, promoter_transfers — staff-only RLS
+
+-- v5.1 · a promoter's target for one month (migration promoter_targets_per_month): promoter_targets(promoter_id, month 'YYYY-MM', target_type, target_value)

@@ -91,7 +91,7 @@ export default function Booth({ go, tv, api, say, setBusyFlow }) {
   }, [phase]);
 
   const flip = () => { const n = facing === 'user' ? 'environment' : 'user'; try { localStorage.setItem(FACING_KEY, n); } catch {} setFacing(n); };
-  const go3 = () => { if (phase === 'ready' && !camErr) { setCount(3); setPhase('countdown'); send('countdown'); } };
+  const go3 = () => { if (phase === 'ready' && !camErr) { setCount(0); setPhase('countdown'); send('countdown'); } };
 
   if (phase === 'done' && result) {
     return (
