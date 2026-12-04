@@ -215,7 +215,8 @@ function Scope({ shots, setShots, onBack, onDone, say }) {
   useEffect(() => {
     if (!native?.scopeDebug || ready) return undefined;
     const t = setInterval(() => { try { const d = JSON.parse(native.scopeDebug()); setDbg(`USB ${d.state} · ${d.frames || 0} frames · ${(d.log || []).slice(-1)[0] || ''}`); } catch { /* ignore */ } }, 1000);
-    return () => clearInterval(t);
+    const b = setInterval(() => window.__edtBeat?.(), 8000); // send the scope log while it's not working
+    return () => { clearInterval(t); clearInterval(b); };
   }, [native, ready]);
 
   return (

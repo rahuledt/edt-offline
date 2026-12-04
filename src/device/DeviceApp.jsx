@@ -29,6 +29,11 @@ const PAIR_POLL_MS = 5000;
 const native = () => (typeof window !== 'undefined' ? window.EDTApp : null);
 const appVersion = () => { try { return native()?.appVersion?.() || `web-${BUILD_ID}`; } catch { return `web-${BUILD_ID}`; } };
 
+// USB scope details (state, frames, last steps) for remote fixing.
+function scopeInfo() {
+  try { return window.EDTApp?.scopeDebug ? { scope: JSON.parse(window.EDTApp.scopeDebug()) } : {}; } catch { return {}; }
+}
+
 export default function DeviceApp() {
   const [identity, setIdentity] = useState(loadIdentity);
   const [bundle, setBundle] = useState(cachedBundle);
@@ -126,9 +131,7 @@ export default function DeviceApp() {
     if (!identity) return;
     const beat = async () => {
       try {
-        let scope;
-        try { scope = window.EDTApp?.scopeDebug ? JSON.parse(window.EDTApp.scopeDebug()) : undefined; } catch { scope = undefined; }
-        const r = await deviceApi('heartbeat', identity, { status: { ...statusRef.current, build: BUILD_ID, ...(scope ? { scope } : {}) }, appVersion: appVersion() });
+        const r = await deviceApi('heartbeat', identity, { status: { ...statusRef.current, build: BUILD_ID, ...scopeInfo() }, appVersion: appVersion() });
         setNetError('');
         if (r.rev && r.rev !== bundleRef.current?.rev) fetchBundle();
       } catch (e) {
@@ -141,8 +144,9 @@ export default function DeviceApp() {
     const online = () => { beat(); fetchBundle(); };
     // Tell the dashboard when the app goes to the background or the screen is
     // switched off (Android pauses the app then), and check in again on return.
+    window.__edtBeat = beat;
     const vis = () => {
-      if (document.visibilityState === 'hidden') deviceApi('heartbeat', identity, { status: { ...statusRef.current, build: BUILD_ID, away: true }, appVersion: appVersion() }).catch(() => {});
+      if (document.visibilityState === 'hidden') deviceApi('heartbeat', identity, { status: { ...statusRef.current, build: BUILD_ID, away: true, ...scopeInfo() }, appVersion: appVersion() }).catch(() => {});
       else beat();
     };
     window.addEventListener('online', online);
