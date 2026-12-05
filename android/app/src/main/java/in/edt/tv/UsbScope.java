@@ -119,6 +119,7 @@ final class UsbScope {
         vendor = d.getVendorId();
         raw = vendor == VENDOR_HIKMICRO;
         attempt = 0;
+        sizes = null; // never carry one camera's sizes over to the next
         state = "asking";
         emit();
         try { helper.selectDevice(d); } catch (Throwable t) { state = "error"; emit(); }
@@ -170,17 +171,17 @@ final class UsbScope {
     private int[][] ways() {
         java.util.ArrayList<int[]> w = new java.util.ArrayList<>();
         String saved = prefs == null ? null : prefs.getString("way:" + key, null);
-        if (saved != null) {
+        if (saved != null && !raw) {
             String[] p = saved.split(",");
             try { w.add(new int[] { Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2]), Integer.parseInt(p[3]) }); } catch (Exception ignored) { }
         }
         Size best = pickSize(sizes);
-        if (best != null) { w.add(new int[] { best.type, best.width, best.height, 0 }); w.add(new int[] { best.type, best.width, best.height, 128 }); }
+        if (best != null && !raw) { w.add(new int[] { best.type, best.width, best.height, 0 }); w.add(new int[] { best.type, best.width, best.height, 128 }); }
         // Sizes the camera itself lists: 1280x720 first (sharp and smooth over USB 2), then bigger, then the rest.
         java.util.ArrayList<int[]> d = new java.util.ArrayList<>();
         for (int[] z : descSizes) { boolean dup = false; for (int[] y : d) if (y[0] == z[0] && y[1] == z[1] && y[2] == z[2]) dup = true; if (!dup) d.add(z); }
         // A thermal camera: its biggest frame first (that one carries the temperature data).
-        if (raw) d.sort((a, b) -> Integer.compare(b[1] * b[2], a[1] * a[2])); else d.sort((a, b) -> Integer.compare(score(a), score(b)));
+        if (raw) d.sort((a, b) -> Integer.compare(thermalRank(a), thermalRank(b))); else d.sort((a, b) -> Integer.compare(score(a), score(b)));
         for (int[] z : d) if (z[1] <= 2048) { w.add(new int[] { z[0], z[1], z[2], 0, z[3] }); w.add(new int[] { z[0], z[1], z[2], 128, z[3] }); }
         w.add(new int[] { 7, 640, 480, 0 });
         w.add(new int[] { 7, 640, 480, 128 });
@@ -191,6 +192,13 @@ final class UsbScope {
         w.add(new int[] { 5, 320, 240, 128 });
         w.add(new int[] { 7, 320, 240, 128 });
         return w.toArray(new int[0][]);
+    }
+
+    // Thermal camera: the 256-wide frame that carries the temperature range first, then the rest by size.
+    private static int thermalRank(int[] z) {
+        if (z[1] == 256 && z[2] == 344) return 0;
+        if (z[1] == 256 && z[2] == 196) return 1;
+        return 1_000_000_000 - z[1] * z[2];
     }
 
     private static int score(int[] z) {

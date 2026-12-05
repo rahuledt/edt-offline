@@ -26,8 +26,27 @@ export function b64ToBytes(b64) {
 }
 
 // → { values: Float32Array(W*H), celsius: boolean, debug }
+// HIKMICRO Mini2 V2 in its 203,720-byte mode: a 27,592-byte header, a 256×196 colour
+// picture, then a plain 256×192 heat picture (one byte per point, hotter = brighter).
+const MINI2 = { n: 203720, heat: 127944 };
+
+// Frames that are 256 wide and taller than the picture can carry the scene's coldest and
+// hottest temperatures (°C × 100) in the row under it; brightness runs evenly between them.
+function rangeUnderPicture(bytes) {
+  const at = H * W * 2; const u16 = (o) => bytes[at + o] | (bytes[at + o + 1] << 8);
+  if (bytes.length < at + 64 || u16(16) !== H || u16(18) !== W) return null;
+  const lo = u16(0) / 100; const hi = u16(2) / 100;
+  return lo > -40 && hi < 500 && hi > lo ? { lo, hi } : null;
+}
+
 export function decodeThermal(bytes, w = W) {
   const n = bytes.length;
+  if (n === MINI2.n) {
+    const values = new Float32Array(W * H);
+    let lo = 255; let hi = 0;
+    for (let i = 0; i < W * H; i += 1) { const y = bytes[MINI2.heat + i]; values[i] = y; if (y < lo) lo = y; if (y > hi) hi = y; }
+    return { values, celsius: false, debug: { n, mode: 'mini2-203720', yMin: lo, yMax: hi, meta: hex(bytes, 27592 + H * W * 2, 24) } };
+  }
   const width = n % (w * 2) === 0 && w > 0 ? w : W;
   const rows = Math.floor(n / (width * 2));
   const debug = { n, w: width, rows, head: hex(bytes, 0, 16) };
@@ -44,6 +63,11 @@ export function decodeThermal(bytes, w = W) {
     const mean = sum / (W * H);
     Object.assign(debug, { tail: hex(bytes, off, 16), tMin: Math.round(lo), tMax: Math.round(hi), tMean: Math.round(mean) });
     if (mean > -5 && mean < 90 && hi < 400 && lo > -40) return { values, celsius: true, debug };
+  }
+  const range = rows > H ? rangeUnderPicture(bytes) : null;
+  if (range) {
+    for (let i = 0; i < W * H; i += 1) values[i] = range.lo + (bytes[i * 2] / 255) * (range.hi - range.lo);
+    return { values, celsius: true, debug: { ...debug, mode: 'range-row', tMin: range.lo, tMax: range.hi } };
   }
   // Otherwise: brightness only (hotter = brighter), no °C.
   let lo = 255; let hi = 0;
