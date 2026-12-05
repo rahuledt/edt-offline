@@ -11,7 +11,7 @@ import { b64ToBytes, decodeThermal, paintThermal, THERMAL_SIZE } from '../../lib
 const SECONDS = 15;
 const { W, H } = THERMAL_SIZE;
 
-export default function HeatTest({ go, products, openProduct, setBusyFlow }) {
+export default function HeatTest({ go, products, openProduct, setBusyFlow, api }) {
   const native = typeof window !== 'undefined' && typeof window.EDTApp?.scopeStatus === 'function' ? window.EDTApp : null;
   const [step, setStep] = useState('intro'); // intro | live | result
   const [usb, setUsb] = useState(() => { try { return native ? JSON.parse(native.scopeStatus()) : null; } catch { return null; } });
@@ -41,6 +41,8 @@ export default function HeatTest({ go, products, openProduct, setBusyFlow }) {
     window.__edtScopeRaw = (b64, w) => {
       const d = decodeThermal(b64ToBytes(b64), w);
       frames.current += 1;
+      // While this camera's format is being worked out: send two sample frames.
+      if (!d.values && (frames.current === 12 || frames.current === 60)) api?.('debugBlob', { b64, name: `thermal-${w}-f${frames.current}` }).catch(() => {});
       if (frames.current === 1 || frames.current % 40 === 0) { window.__edtHeatDebug = { ...d.debug, celsius: d.celsius, frames: frames.current }; if (frames.current === 1) window.__edtBeat?.(); }
       if (!d.values) return;
       const r = paintThermal(small.current.getContext('2d'), d.values, d.celsius);

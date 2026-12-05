@@ -71,7 +71,7 @@ final class UsbScope {
 
     private synchronized void note(String m) {
         log.addLast((SystemClock.uptimeMillis() / 1000 % 10000) + "s " + m);
-        while (log.size() > 24) log.removeFirst();
+        while (log.size() > 70) log.removeFirst();
     }
 
     UsbScope(Activity activity, WebView web) {
@@ -225,7 +225,7 @@ final class UsbScope {
     private final Runnable watchdog = () -> {
         if (helper == null || frameCount > 0) return;
         if (!"open".equals(state) && !"asking".equals(state) && !"error".equals(state) && !retrying) return;
-        note("no frames with way " + attempt);
+        note("no frames with way " + attempt + nativeErrors());
         retrying = true;
         try { helper.stopPreview(); } catch (Throwable ignored) { }
         try { helper.closeCamera(); } catch (Throwable ignored) { }
@@ -316,6 +316,34 @@ final class UsbScope {
             out.put("logcat failed: " + t);
         }
         return out;
+    }
+
+    // New warnings/errors the camera library printed since the last look (short).
+    private final java.util.HashSet<String> seenLines = new java.util.HashSet<>();
+    private String nativeErrors() {
+        StringBuilder b = new StringBuilder();
+        try {
+            Process pr = Runtime.getRuntime().exec(new String[] { "logcat", "-d", "-t", "800", "-v", "time" });
+            java.io.BufferedReader rd = new java.io.BufferedReader(new java.io.InputStreamReader(pr.getInputStream()));
+            java.util.regex.Pattern want = java.util.regex.Pattern.compile("^\\S+ \\S+ [EWF]/(libUVCCamera|libuvc|libusb|UVCCamera|UVCPreview|DEBUG|libc)");
+            java.util.ArrayList<String> fresh = new java.util.ArrayList<>();
+            String line;
+            while ((line = rd.readLine()) != null) {
+                if (!want.matcher(line).find() || !seenLines.add(line)) continue;
+                int at = line.indexOf("]:");
+                String msg = at > 0 ? line.substring(at + 2) : line.substring(Math.min(line.length(), 19));
+                int br = line.indexOf('*');
+                String where = br > 0 && at > br ? line.substring(br + 1, at) : "";
+                fresh.add((where + " " + msg).trim());
+            }
+            rd.close();
+            pr.destroy();
+            if (seenLines.size() > 4000) seenLines.clear();
+            for (int i = Math.max(0, fresh.size() - 5); i < fresh.size(); i++) { String m = fresh.get(i); b.append(" | ").append(m.length() > 120 ? m.substring(0, 120) : m); }
+        } catch (Throwable t) {
+            b.append(" | logcat failed");
+        }
+        return b.toString();
     }
 
     String debug() {

@@ -161,7 +161,7 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
     case 'watch': body = <Watch {...ctx} filter={route.filter || 'all'} start={route.video} />; break;
     case 'hair': body = <HairTest {...ctx} api={api} setBusyFlow={setBusyFlow} />; break;
     case 'booth': body = <Booth {...ctx} api={api} setBusyFlow={setBusyFlow} />; break;
-    case 'heat': body = <HeatTest {...ctx} setBusyFlow={setBusyFlow} />; break;
+    case 'heat': body = <HeatTest {...ctx} api={api} setBusyFlow={setBusyFlow} />; break;
     default: body = <Home {...ctx} modules={m} featured={featured} />;
   }
 

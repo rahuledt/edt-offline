@@ -33,6 +33,7 @@ export default handler(async (req, body) => {
     case 'phoneLink': return phoneLink(req, device, body);
     case 'team': return team(device);
     case 'attend': return attend(device, body);
+    case 'debugBlob': return debugBlob(device, body);
     case 'me': return me(device, body);
     case 'report': return report(device, body);
     case 'leave': return leave(device, body);
@@ -252,4 +253,15 @@ async function phoneLink(req, d, { productId }) {
   must(d.store_id, 400, 'This tablet has no store');
   const s = d.store_id; const p = productId; const dv = d.id.slice(0, 8);
   return { url: `${APP_ORIGIN(req)}/go?s=${s}&p=${p}&d=${dv}&k=${goSig(s, p, dv)}` };
+}
+
+// Temporary helper for setting up new USB cameras: a tablet uploads one raw
+// frame so its format can be worked out. Small, claimed tablets only.
+async function debugBlob(d, { b64, name }) {
+  must(d.claimed && d.role === 'tablet', 403, 'Tablets only');
+  must(typeof b64 === 'string' && b64.length < 900000, 400, 'Too big');
+  const path = `debug/${d.id.slice(0, 8)}-${String(name || 'frame').replace(/[^a-z0-9-]/gi, '').slice(0, 30)}-${Date.now()}.bin`;
+  const up = await db().storage.from('media').upload(path, Buffer.from(b64, 'base64'), { contentType: 'application/octet-stream' });
+  if (up.error) throw new HttpError(500, up.error.message);
+  return { path };
 }
