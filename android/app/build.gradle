@@ -39,6 +39,9 @@ android {
         }
     }
 
+    // Our rebuilt copy of the USB camera library's native code (android/uvc-native) replaces the one inside the library.
+    packaging { jniLibs { pickFirsts += ['**/*.so'] } }
+
     lint {
         abortOnError false
         checkReleaseBuilds false

@@ -45,6 +45,12 @@ jobs:
         run: |
           if [ -n "$KS" ]; then echo "$KS" | base64 -d > android/app/edt-tv.keystore; echo "SIGNED=true" >> "$GITHUB_ENV"; else echo "::warning::No signing key secret — using a throwaway debug key (not published for in-app updates)"; fi
 
+      # Rebuild the USB camera library's native part with our fix. If this fails the
+      # app still builds, with the stock library (the trichoscope won't start).
+      - name: Patch USB camera library
+        run: |
+          if bash android/uvc-native/build.sh; then echo "UVC_PATCHED=true" >> "$GITHUB_ENV"; else echo "::warning::USB camera patch failed - building with the stock library"; rm -rf android/app/src/main/jniLibs; fi
+
       - name: Build APK
         working-directory: android
         env:
@@ -52,7 +58,11 @@ jobs:
         run: gradle assembleRelease --no-daemon --stacktrace
 
       - name: Collect APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk EDT-Offline.apk
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk EDT-Offline.apk
+          if [ "$UVC_PATCHED" = "true" ]; then
+            if unzip -p EDT-Offline.apk lib/arm64-v8a/libuvc.so | grep -q "EDT probe"; then echo "Patched USB camera library is in the app"; else echo "::warning::The app did not pick up the patched USB camera library"; fi
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
