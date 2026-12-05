@@ -20,6 +20,9 @@ const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '—');
 const n = (v) => Number(v || 0).toLocaleString('en-IN');
 const hourLabel = (h) => `${((h + 11) % 12) + 1}${h < 12 ? 'a' : 'p'}`;
 
+// What happened to the WhatsApp message for a lead.
+const WA = { sent: 'WhatsApp sent', failed: 'WhatsApp failed', off: 'WhatsApp not set up', pending: 'Sending' };
+
 export default function Insights({ data }) {
   const [range, setRange] = useState('7');
   const [store, setStore] = useState('all');
@@ -47,9 +50,9 @@ export default function Insights({ data }) {
   const t = res?.totals || {};
 
   const csv = () => {
-    const rows = [['Date', 'Time', 'Store', 'Product', 'Name', 'Mobile', 'OK to message'], ...leads.map((l) => {
+    const rows = [['Date', 'Time', 'Store', 'Product', 'Name', 'Mobile', 'OK to message', 'From', 'WhatsApp'], ...leads.map((l) => {
       const d = new Date(l.created_at);
-      return [d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }), d.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' }), storeName(l.store_id), ptitle(productById.get(l.product_id)), l.name || '', l.phone, l.consent ? 'Yes' : 'No'];
+      return [d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }), d.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' }), storeName(l.store_id), ptitle(productById.get(l.product_id)), l.name || '', l.phone, l.consent ? 'Yes' : 'No', l.source === 'tablet' ? 'Store tablet' : 'Phone page', WA[l.wa_status] || ''];
     })];
     const blob = new Blob([rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n')], { type: 'text/csv' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `edt-store-leads-${from.slice(0, 10)}.csv`; a.click();
@@ -111,16 +114,17 @@ export default function Insights({ data }) {
             </Section>
           )}
 
-          <Section title={`Leads · ${leads.length}`} note="Customers who left their number for a store offer." action={leads.length ? <Btn kind="light" h={40} icon={<Download size={15} />} onClick={csv}>CSV</Btn> : null}>
+          <Section title={`Leads · ${leads.length}`} note="Customers who left their name and number on a store tablet or for a store offer." action={leads.length ? <Btn kind="light" h={40} icon={<Download size={15} />} onClick={csv}>CSV</Btn> : null}>
             {leads.length ? leads.slice(0, 30).map((l) => (
-              <div key={l.id} style={{ display: 'grid', gridTemplateColumns: '150px 1fr 1fr 140px 80px', gap: 12, alignItems: 'center', padding: '10px 0', borderTop: `1px solid ${C.line}` }}>
+              <div key={l.id} style={{ display: 'grid', gridTemplateColumns: '130px 1fr 1fr 120px 110px 90px', gap: 12, alignItems: 'center', padding: '10px 0', borderTop: `1px solid ${C.line}` }}>
                 <Data size={11}>{new Date(l.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })}</Data>
                 <Text size={14}>{l.name || '—'}</Text>
                 <Text size={14} color={C.clay}>{`${ptitle(productById.get(l.product_id))} · ${storeName(l.store_id)}`}</Text>
                 <Data color={C.ch} size={13}>{l.phone}</Data>
-                <Data size={10}>{l.consent ? 'OK to message' : 'No messages'}</Data>
+                <Data size={10} color={l.wa_status === 'failed' ? C.or : undefined} title={l.wa_error || ''}>{WA[l.wa_status] || '—'}</Data>
+                <Data size={10}>{l.consent ? 'OK to message' : 'No offers'}</Data>
               </div>
-            )) : <Text size={14} color={C.clay}>No leads in this period. Add a Phone code on the Offers page to start collecting them.</Text>}
+            )) : <Text size={14} color={C.clay}>No leads in this period. They come from Send to my phone on the store tablets.</Text>}
             {leads.length > 30 && <Data size={10} style={{ marginTop: 8 }}>{`Showing 30 of ${leads.length} — download the CSV for all.`}</Data>}
           </Section>
         </div>

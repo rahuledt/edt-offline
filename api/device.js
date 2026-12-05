@@ -11,6 +11,7 @@ import {
   channelFor, broadcast, toDevice, storePortrait, APP_ORIGIN, HttpError, STAFF_PIN, loadOffers, goSig,
 } from './_lib/server.js';
 import { authPromoter, me, report, leave } from './_lib/promoter.js';
+import { sendProductLink, whatsappReady } from './_lib/whatsapp.js';
 import { resolveAppearance } from '../src/lib/appearance.js';
 
 const TABLET_COMMANDS = new Set(['showProduct', 'closeProduct', 'boothStatus', 'playVideo', 'stopVideo']);
@@ -33,6 +34,7 @@ export default handler(async (req, body) => {
     case 'phoneLink': return phoneLink(req, device, body);
     case 'team': return team(device);
     case 'attend': return attend(device, body);
+    case 'lead': return lead(req, device, body);
     case 'debugBlob': return debugBlob(device, body);
     case 'me': return me(device, body);
     case 'report': return report(device, body);
@@ -99,7 +101,7 @@ async function bundle(req, d) {
     const { data } = await sb.from('devices').select('id, name, config').eq('id', d.linked_tv_id).maybeSingle();
     linkedTv = data ? { id: data.id, name: data.name, loopId: data.config?.loopId || null, feature: data.config?.feature || null } : null;
   }
-  return { ...base, ...content, products: shown, allProducts: products, linkedTv };
+  return { ...base, ...content, products: shown, allProducts: products, linkedTv, whatsapp: whatsappReady() };
 }
 
 async function heartbeat(req, d, { status, appVersion }) {
@@ -253,6 +255,38 @@ async function phoneLink(req, d, { productId }) {
   must(d.store_id, 400, 'This tablet has no store');
   const s = d.store_id; const p = productId; const dv = d.id.slice(0, 8);
   return { url: `${APP_ORIGIN(req)}/go?s=${s}&p=${p}&d=${dv}&k=${goSig(s, p, dv)}` };
+}
+
+// "Send to my phone" on the tablet: the visitor types a name and mobile number, the
+// lead is saved, and the product link goes to their WhatsApp. If WhatsApp isn't set
+// up or the send fails, the tablet gets the link back and shows it as a QR.
+async function lead(req, d, { productId, name, phone, offersOk }) {
+  must(UUID.test(productId || ''), 400, 'Product required');
+  must(d.store_id, 400, 'This tablet has no store');
+  const mobile = String(phone || '').replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
+  must(/^[6-9]\d{9}$/.test(mobile), 400, 'Enter a 10-digit mobile number');
+  const who = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  must(who.length >= 2, 400, 'Enter your name');
+  const sb = db();
+  // A tablet can't be used to flood numbers with messages.
+  const { count } = await sb.from('leads').select('id', { count: 'exact', head: true }).eq('device_id', d.id).gte('created_at', new Date(Date.now() - 36e5).toISOString());
+  must((count || 0) < 60, 429, 'Too many in the last hour — try again later');
+  const { data: prod } = await sb.from('products').select('id, title, sh_title').eq('id', productId).maybeSingle();
+  must(prod, 404, 'Product not found');
+  const s = d.store_id; const dv = d.id.slice(0, 8);
+  const url = `${APP_ORIGIN(req)}/go?s=${s}&p=${prod.id}&d=${dv}&k=${goSig(s, prod.id, dv)}`;
+  // The same number asking for the same product again within a few minutes isn't a new lead or a new message.
+  const { data: again } = await sb.from('leads').select('id, wa_status').eq('device_id', d.id).eq('phone', mobile).eq('product_id', prod.id).gte('created_at', new Date(Date.now() - 3 * 6e4).toISOString()).limit(1);
+  if (again?.length) return { url, whatsapp: again[0].wa_status === 'sent' ? 'sent' : 'failed' };
+  const ins = await sb.from('leads').insert({ store_id: s, device_id: d.id, product_id: prod.id, source: 'tablet', name: who, phone: mobile, consent: Boolean(offersOk), link: url, wa_status: 'pending' }).select('id').single();
+  if (ins.error) throw new HttpError(500, ins.error.message);
+  const title = prod.title || prod.sh_title || 'product';
+  const r = await sendProductLink({ phone: mobile, name: who, productTitle: title, url });
+  await sb.from('leads').update({ wa_status: r.status, wa_message_id: r.id || null, wa_error: r.error || null }).eq('id', ins.data.id);
+  if (process.env.LEADS_WEBHOOK_URL) {
+    fetch(process.env.LEADS_WEBHOOK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ source: 'tablet', product: title, name: who, phone: mobile, consent: Boolean(offersOk), link: url }) }).catch(() => {});
+  }
+  return { url, whatsapp: r.status };
 }
 
 // Temporary helper for setting up new USB cameras: a tablet uploads one raw

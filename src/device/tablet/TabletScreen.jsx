@@ -179,7 +179,7 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
     <div onPointerDownCapture={holdDown} onPointerUpCapture={holdUp} onPointerCancelCapture={holdUp} style={{ position: 'absolute', inset: 0, background: C.wh, color: C.ch, overflow: 'hidden' }}>
       <KitStyle />
       <div key={route.view + (route.product?.id || '')} className="edt-fade" style={{ position: 'absolute', inset: 0 }}>{body}</div>
-      {phoneFor && <SendToPhone product={phoneFor} offer={codeOfferFor(phoneFor, live)} api={api} store={store} onClose={() => setPhoneFor(null)} />}
+      {phoneFor && <SendToPhone product={phoneFor} offer={codeOfferFor(phoneFor, live)} api={api} store={store} whatsapp={Boolean(bundle.whatsapp)} onClose={() => setPhoneFor(null)} />}
       {holding && <HoldHint kind={holding.kind} ms={holding.ms} />}
       {team && <Attendance api={api} onClose={() => setTeam(false)} />}
       {staffOpen && <StaffPanel bundle={bundle} api={api} onClose={closeStaff} refresh={refresh} say={say} />}
