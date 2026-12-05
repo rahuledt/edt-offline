@@ -1,6 +1,6 @@
 // D08 · Products — synced from edtworld.com (Shopify), with store overrides.
 import React, { useMemo, useState } from 'react';
-import { RefreshCw, Plus, Search, ArrowRight, ArrowRight as ArrowRightIcon, ArrowLeft, Star, X, Upload, RotateCcw, FileText } from 'lucide-react';
+import { RefreshCw, Plus, Search, ArrowRight, ArrowRight as ArrowRightIcon, ArrowLeft, Star, X, Upload, RotateCcw, FileText, Eye, EyeOff } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient.js';
 import { C, Data, Text, Btn, Chip, Toggle, Tag, Img } from '../ui/kit.jsx';
 import { formatPrice, sized } from '../lib/displayDefaults.js';
@@ -131,6 +131,7 @@ function ProductSheet({ product: p, videos, onClose, reload }) {
         <Specs specs={specs} onChange={setSpecs} label={compareLabel} onLabel={setCompareLabel} name={ptitle(p)} />
         <ReviewsField product={p} hidden={hidden} onChange={setHidden} />
         <Reports reports={reports} productId={p.id} onChange={setReports} onDrop={(r) => setDropped((d) => [...d, r])} />
+        <ProductVideos product={p} videos={videos} reload={reload} />
         <Field label="Hero video on the TV" hint={`${tagged.length} videos are tagged with this product (Video library).`}>
           <Select value={f.video_id} onChange={set('video_id')}><option value="">First landscape tagged video</option>{tagged.map((v) => <option key={v.id} value={v.id}>{v.name || v.credit}</option>)}</Select>
         </Field>
@@ -335,6 +336,58 @@ function ReviewsField({ product: p, hidden, onChange }) {
           );
         })}
       </div>
+    </Field>
+  );
+}
+
+// This product's videos in one place: turn one off everywhere, take it off
+// this product, or bring more in from the library. Changes save straight away.
+function ProductVideos({ product: p, videos, reload }) {
+  const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState('');
+  const mine = videos.filter((v) => (v.product_ids || []).includes(p.id));
+  const others = videos.filter((v) => !(v.product_ids || []).includes(p.id));
+  const apply = async (id, patch, note) => {
+    setBusy(note);
+    try { must(await supabase.from('media').update(patch).eq('id', id)); await reload(['media']); notifyDevices(); } finally { setBusy(''); }
+  };
+  const thumb = (v) => (v.thumb_url
+    ? <img src={v.thumb_url} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+    : <video src={`${v.url}#t=0.6`} muted preload="metadata" playsInline style={{ width: '100%', height: '100%', objectFit: 'cover' }} />);
+  return (
+    <Field label={`Videos for this product · ${mine.length}`} hint="These play on this product on the tablet, in the Watch feed and in assorted loops. Changes here save straight away.">
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 10 }}>
+        {mine.map((v) => (
+          <div key={v.id} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div style={{ position: 'relative', aspectRatio: '9/16', background: C.ch, overflow: 'hidden', opacity: v.hidden ? 0.45 : 1 }}>
+              {thumb(v)}
+              <button type="button" title={v.hidden ? 'Turn on' : 'Turn off everywhere'} onClick={() => apply(v.id, { hidden: !v.hidden }, v.hidden ? 'Turning on…' : 'Turning off…')}
+                style={{ position: 'absolute', right: 4, bottom: 4, width: 26, height: 26, border: 0, cursor: 'pointer', background: v.hidden ? C.or : 'rgba(19,19,19,.65)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{v.hidden ? <EyeOff size={13} color={C.wh} /> : <Eye size={13} color={C.wh} />}</button>
+              <button type="button" title="Take off this product" onClick={() => apply(v.id, { product_ids: (v.product_ids || []).filter((x) => x !== p.id) }, 'Removing…')}
+                style={{ position: 'absolute', right: 4, top: 4, width: 24, height: 24, border: 0, cursor: 'pointer', background: 'rgba(255,255,255,.9)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><X size={13} color={C.ch} /></button>
+            </div>
+            <Data size={9}>{v.hidden ? 'Off everywhere' : (v.source || '')}</Data>
+          </div>
+        ))}
+        <button type="button" onClick={() => setAdding(!adding)} style={{ aspectRatio: '9/16', border: `1px dashed ${C.clay}`, background: 'transparent', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+          <Plus size={18} color={C.ch} /><Data size={10}>{adding ? 'Done' : 'Add videos'}</Data>
+        </button>
+      </div>
+      {busy && <Data size={10}>{busy}</Data>}
+      {adding && (
+        <div style={{ marginTop: 12, padding: 12, background: C.star, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <Data size={10}>{`Tap a video to add it to ${ptitle(p)}. Untagged videos come first.`}</Data>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(80px, 1fr))', gap: 8, maxHeight: 360, overflowY: 'auto' }}>
+            {[...others].sort((a, b) => (a.product_ids || []).length - (b.product_ids || []).length).map((v) => (
+              <button key={v.id} type="button" title={v.name || ''} onClick={() => apply(v.id, { product_ids: [...(v.product_ids || []), p.id] }, 'Adding…')}
+                style={{ position: 'relative', aspectRatio: '9/16', padding: 0, border: 0, background: C.ch, overflow: 'hidden', cursor: 'pointer', opacity: v.hidden ? 0.45 : 1 }}>
+                {thumb(v)}
+                {!(v.product_ids || []).length && <span style={{ position: 'absolute', left: 4, bottom: 4, background: C.or, padding: '1px 4px' }}><Data size={8} color={C.wh}>Untagged</Data></span>}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </Field>
   );
 }

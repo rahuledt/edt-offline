@@ -162,7 +162,8 @@ export async function loadCatalog({ onlyActive = true, storeId = null } = {}) {
     sb.from('loops').select('*').order('created_at'),
   ]);
   const mediaRows = check(media, 'Media');
-  const mediaById = new Map(mediaRows.map((m) => [m.id, m]));
+  // A video turned off in the library is off everywhere, including as a product's hero video.
+  const mediaById = new Map(mediaRows.filter((m) => !m.hidden).map((m) => [m.id, m]));
   // A video limited to some stores only reaches screens in those stores.
   const inStore = (m) => !(m.store_ids || []).length || (storeId && m.store_ids.includes(storeId));
   const library = mediaRows.filter((m) => m.kind === 'video' && !m.hidden && inStore(m)).map(libraryItem);

@@ -62,6 +62,7 @@ export default function Library({ data, reload, go }) {
   const [prod, setProd] = useState('all'); // product id | 'untagged' | 'hidden' | 'all'
   const [storeF, setStoreF] = useState('all'); // which store's screens
   const [sel, setSel] = useState(new Set());
+  const [view, setView] = useState('grid'); // 'grid' | 'products'
   const [sheet, setSheet] = useState(null); // 'instagram' | 'website' | 'link' | 'loop' | 'tag' | { video }
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState(null);
@@ -88,7 +89,7 @@ export default function Library({ data, reload, go }) {
     if (errs.length) setMsg({ text: errs.join(' · '), tone: 'error' }); else await done(`Uploaded ${list.length} video${list.length > 1 ? 's' : ''}`);
     reload(['media']);
   };
-  const setHidden = async (hidden) => { must(await supabase.from('media').update({ hidden }).in('id', [...sel])); await done(hidden ? 'Hidden on tablets and TVs' : 'Showing again'); };
+  const setHidden = async (hidden, ids = [...sel]) => { must(await supabase.from('media').update({ hidden }).in('id', ids)); await done(hidden ? `Turned off everywhere: tablets, TVs, loops and products` : 'Turned back on'); };
   const removeSel = async () => {
     const rows = videos.filter((v) => sel.has(v.id));
     if (!window.confirm(`Remove ${rows.length} video${rows.length > 1 ? 's' : ''} from the library?`)) return;
@@ -102,6 +103,41 @@ export default function Library({ data, reload, go }) {
     must(await supabase.from('media').delete().in('id', [...sel]));
     await done(`Removed ${rows.length}`);
   };
+
+  const tile = (v) => {
+            const on = sel.has(v.id);
+            const tags = (v.product_ids || []).map((id) => productById.get(id)).filter(Boolean);
+            const Icon = v.source === 'instagram' ? Instagram : v.source === 'website' ? Globe : v.source === 'link' ? Link2 : Upload;
+            return (
+              <div key={v.id} style={{ display: 'flex', flexDirection: 'column', gap: 6, opacity: v.hidden ? 0.55 : 1 }}>
+                <div onClick={() => setSheet({ video: v })} style={{ position: 'relative', aspectRatio: '9/16', overflow: 'hidden', background: C.ch, cursor: 'pointer', outline: on ? `2px solid ${C.ch}` : 'none', outlineOffset: 2 }}>
+                  {v.thumb_url ? <img src={v.thumb_url} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <video src={`${v.url}#t=0.6`} muted preload="metadata" playsInline style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
+                  <button type="button" aria-label={on ? 'Deselect' : 'Select'} onClick={(e) => { e.stopPropagation(); toggle(v.id); }}
+                    style={{ position: 'absolute', left: 8, top: 8, width: 26, height: 26, border: 0, cursor: 'pointer', background: on ? C.ch : 'rgba(255,255,255,.9)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{on && <Check size={16} color={C.wh} />}</button>
+                  <span style={{ position: 'absolute', right: 8, top: 8 }}><Icon size={16} color={C.wh} /></span>
+                  <span style={{ position: 'absolute', left: 8, bottom: 8 }}><Data color={C.wh} size={10}>{dur(v.duration)}</Data></span>
+                  <button type="button" title={v.hidden ? 'Turned off everywhere. Click to turn on' : 'Turn off everywhere'} aria-label={v.hidden ? 'Turn on' : 'Turn off everywhere'} onClick={(e) => { e.stopPropagation(); setHidden(!v.hidden, [v.id]); }}
+                    style={{ position: 'absolute', right: 6, bottom: 6, width: 28, height: 28, border: 0, cursor: 'pointer', background: v.hidden ? C.or : 'rgba(19,19,19,.65)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{v.hidden ? <EyeOff size={14} color={C.wh} /> : <Eye size={14} color={C.wh} />}</button>
+                  {v.hidden && <span style={{ position: 'absolute', left: 0, right: 0, top: '45%', textAlign: 'center' }}><Data color={C.wh} size={10} style={{ background: 'rgba(19,19,19,.75)', padding: '3px 6px' }}>Off everywhere</Data></span>}
+                </div>
+                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', minHeight: 20 }}>
+                  {tags.length ? tags.slice(0, 2).map((p) => <Tag key={p.id} cat={catOf(p)} h={18}>{ptitle(p).split(' ')[0]}</Tag>) : <Data size={10} color={C.or}>Untagged</Data>}
+                </div>
+                <Data size={10}>{[(v.store_ids || []).length ? `Only ${(v.store_ids || []).map((id) => data.stores.find((st) => st.id === id)?.name).filter(Boolean).join(', ')}` : null, v.credit, loopsUsing.get(v.id) ? `${loopsUsing.get(v.id)} loop${loopsUsing.get(v.id) > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ') || ' '}</Data>
+              </div>
+            );
+  };
+  // Group by product: one section per product (a video tagged with two products shows in both), then untagged.
+  const groups = useMemo(() => {
+    const out = [];
+    for (const p of data.products) {
+      const list = shown.filter((v) => (v.product_ids || []).includes(p.id));
+      if (list.length) out.push([p.id, ptitle(p), list]);
+    }
+    const none = shown.filter((v) => !(v.product_ids || []).some((id) => productById.has(id)));
+    if (none.length) out.push(['none', 'No product', none]);
+    return out;
+  }, [shown, data.products, productById]);
 
   return (
     <>
@@ -127,7 +163,10 @@ export default function Library({ data, reload, go }) {
         <Chip on={prod === 'all'} onClick={() => setProd('all')}>All products</Chip>
         {data.products.filter((p) => tagged.get(p.id) || p.active).slice(0, 14).map((p) => <Chip key={p.id} on={prod === p.id} onClick={() => setProd(p.id)}>{`${ptitle(p).slice(0, 18)} · ${tagged.get(p.id) || 0}`}</Chip>)}
         <Chip on={prod === 'untagged'} onClick={() => setProd('untagged')}>{`Untagged · ${videos.filter((v) => !(v.product_ids || []).length).length}`}</Chip>
-        <Chip on={prod === 'hidden'} onClick={() => setProd('hidden')}>{`Hidden · ${videos.filter((v) => v.hidden).length}`}</Chip>
+        <Chip on={prod === 'hidden'} onClick={() => setProd('hidden')}>{`Turned off · ${videos.filter((v) => v.hidden).length}`}</Chip>
+        <span style={{ flex: 1 }} />
+        <Chip on={view === 'grid'} onClick={() => setView('grid')}>All in a grid</Chip>
+        <Chip on={view === 'products'} onClick={() => setView('products')}>Group by product</Chip>
       </div>
       {data.stores.length > 0 && (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: -12 }}>
@@ -145,29 +184,24 @@ export default function Library({ data, reload, go }) {
           {!videos.length && 'Bring in product videos from edtworld.com, reels from Instagram, or upload films. Then tag each with its product.'}
         </Empty>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: '18px 14px', paddingBottom: sel.size ? 90 : 0 }}>
-          {shown.map((v) => {
-            const on = sel.has(v.id);
-            const tags = (v.product_ids || []).map((id) => productById.get(id)).filter(Boolean);
-            const Icon = v.source === 'instagram' ? Instagram : v.source === 'website' ? Globe : v.source === 'link' ? Link2 : Upload;
-            return (
-              <div key={v.id} style={{ display: 'flex', flexDirection: 'column', gap: 6, opacity: v.hidden ? 0.55 : 1 }}>
-                <div onClick={() => setSheet({ video: v })} style={{ position: 'relative', aspectRatio: '9/16', overflow: 'hidden', background: C.ch, cursor: 'pointer', outline: on ? `2px solid ${C.ch}` : 'none', outlineOffset: 2 }}>
-                  {v.thumb_url ? <img src={v.thumb_url} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <video src={`${v.url}#t=0.6`} muted preload="metadata" playsInline style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
-                  <button type="button" aria-label={on ? 'Deselect' : 'Select'} onClick={(e) => { e.stopPropagation(); toggle(v.id); }}
-                    style={{ position: 'absolute', left: 8, top: 8, width: 26, height: 26, border: 0, cursor: 'pointer', background: on ? C.ch : 'rgba(255,255,255,.9)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{on && <Check size={16} color={C.wh} />}</button>
-                  <span style={{ position: 'absolute', right: 8, top: 8 }}><Icon size={16} color={C.wh} /></span>
-                  <span style={{ position: 'absolute', left: 8, bottom: 8 }}><Data color={C.wh} size={10}>{dur(v.duration)}</Data></span>
-                  {v.hidden && <span style={{ position: 'absolute', right: 8, bottom: 8 }}><EyeOff size={14} color={C.wh} /></span>}
+        <>
+          {view === 'grid' ? (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: '18px 14px', paddingBottom: sel.size ? 90 : 0 }}>{shown.map(tile)}</div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 28, paddingBottom: sel.size ? 90 : 0 }}>
+              {groups.map(([key, title, list]) => (
+                <div key={key} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, borderBottom: `1px solid ${C.line}`, paddingBottom: 8 }}>
+                    <Text size={18} weight={500}>{title}</Text><Data size={11}>{`${list.length} video${list.length === 1 ? '' : 's'}`}</Data>
+                    <span style={{ flex: 1 }} />
+                    <button type="button" onClick={() => setSel((cur) => { const n = new Set(cur); const all = list.every((v) => n.has(v.id)); list.forEach((v) => (all ? n.delete(v.id) : n.add(v.id))); return n; })} style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', color: C.clay, textDecoration: 'underline', fontSize: 12 }}>{list.every((v) => sel.has(v.id)) ? 'Clear' : 'Select all'}</button>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: '18px 14px' }}>{list.map(tile)}</div>
                 </div>
-                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', minHeight: 20 }}>
-                  {tags.length ? tags.slice(0, 2).map((p) => <Tag key={p.id} cat={catOf(p)} h={18}>{ptitle(p).split(' ')[0]}</Tag>) : <Data size={10} color={C.or}>Untagged</Data>}
-                </div>
-                <Data size={10}>{[(v.store_ids || []).length ? `Only ${(v.store_ids || []).map((id) => data.stores.find((st) => st.id === id)?.name).filter(Boolean).join(', ')}` : null, v.credit, loopsUsing.get(v.id) ? `${loopsUsing.get(v.id)} loop${loopsUsing.get(v.id) > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ') || ' '}</Data>
-              </div>
-            );
-          })}
-        </div>
+              ))}
+            </div>
+          )}
+        </>
       )}
 
       {sel.size > 0 && (
@@ -177,7 +211,7 @@ export default function Library({ data, reload, go }) {
           <Btn kind="white" h={40} icon={<Plus size={14} />} onClick={() => setSheet('loop')}>Add to loop</Btn>
           <Btn kind="ondark" h={40} icon={<TagIcon size={14} />} onClick={() => setSheet('tag')}>Tag product</Btn>
           {data.stores.length > 0 && <Btn kind="ondark" h={40} icon={<StoreIcon size={14} />} onClick={() => setSheet('stores')}>Stores</Btn>}
-          {prod === 'hidden' ? <Btn kind="ondark" h={40} icon={<Eye size={14} />} onClick={() => setHidden(false)}>Show</Btn> : <Btn kind="ondark" h={40} icon={<EyeOff size={14} />} onClick={() => setHidden(true)}>Hide</Btn>}
+          {prod === 'hidden' ? <Btn kind="ondark" h={40} icon={<Eye size={14} />} onClick={() => setHidden(false)}>Turn on</Btn> : <Btn kind="ondark" h={40} icon={<EyeOff size={14} />} onClick={() => setHidden(true)} title="Stops it on every tablet and TV, in loops and as a product video. It stays in the library">Turn off everywhere</Btn>}
           <Btn kind="ondark" h={40} icon={<Trash2 size={14} />} onClick={removeSel}>Remove</Btn>
           <button type="button" aria-label="Clear selection" onClick={() => setSel(new Set())} style={{ background: 'transparent', border: 0, cursor: 'pointer', padding: 4 }}><X size={18} color={C.dune} /></button>
         </div>
@@ -211,7 +245,8 @@ function ProductPicker({ products, value, onChange }) {
 function InstagramSheet({ products, onClose, onDone }) {
   const [kind, setKind] = useState('own');
   const [state, setState] = useState({ loading: true });
-  const [pick, setPick] = useState(new Map()); // id → productIds
+  const [pick, setPick] = useState(new Map()); // id → true
+  const [tagIds, setTagIds] = useState([]); // products for the reels being imported (none unless staff pick)
   const [ack, setAck] = useState(false);
   const [progress, setProgress] = useState('');
   const productById = new Map(products.map((p) => [p.id, p]));
@@ -225,20 +260,18 @@ function InstagramSheet({ products, onClose, onDone }) {
   const all = state.items || [];
   const fresh = all.filter((i) => !i.imported);
   // With hundreds of reels: filter by product and hide ones already in the library.
-  const [prodF, setProdF] = useState('all');
   const [hideIn, setHideIn] = useState(true);
-  const items = all.filter((i) => (!hideIn || !i.imported) && (prodF === 'all' || (prodF === 'none' ? !i.productIds.length : i.productIds.includes(prodF))));
-  const usedProducts = [...new Set(all.flatMap((i) => i.productIds))].map((id) => productById.get(id)).filter(Boolean);
+  const items = all.filter((i) => !hideIn || !i.imported);
   const shownFresh = items.filter((i) => !i.imported);
   const allPicked = shownFresh.length > 0 && shownFresh.every((i) => pick.has(i.id));
-  const toggleAll = () => setPick((m) => { const n = new Map(m); if (allPicked) shownFresh.forEach((i) => n.delete(i.id)); else shownFresh.forEach((i) => n.set(i.id, i.productIds)); return n; });
+  const toggleAll = () => setPick((m) => { const n = new Map(m); if (allPicked) shownFresh.forEach((i) => n.delete(i.id)); else shownFresh.forEach((i) => n.set(i.id, true)); return n; });
   const when = (iso) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' }) : '');
   const run = async () => {
     const list = items.filter((i) => pick.has(i.id));
     let ok = 0; const errs = [];
     for (const [n, it] of list.entries()) {
       setProgress(`Copying ${n + 1}/${list.length}…`);
-      try { await libraryApi('importInstagram', { item: it, productIds: pick.get(it.id) }); ok++; } catch (e) { errs.push(e.message); }
+      try { await libraryApi('importInstagram', { item: it, productIds: tagIds }); ok++; } catch (e) { errs.push(e.message); }
     }
     setProgress('');
     if (errs.length) setState((s) => ({ ...s, error: errs[0] }));
@@ -267,9 +300,7 @@ function InstagramSheet({ products, onClose, onDone }) {
           <div style={{ display: 'flex', gap: 6 }}><Chip on={kind === 'own'} onClick={() => setKind('own')}>Our posts</Chip><Chip on={kind === 'tagged'} onClick={() => setKind('tagged')}>Tagged @edt.world</Chip></div>
           {!state.loading && all.length > 0 && (
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-              <Chip on={prodF === 'all'} onClick={() => setProdF('all')}>{`All · ${hideIn ? fresh.length : all.length}`}</Chip>
-              {usedProducts.map((p) => <Chip key={p.id} on={prodF === p.id} onClick={() => setProdF(p.id)}>{ptitle(p).split(' ').slice(0, 2).join(' ')}</Chip>)}
-              <Chip on={prodF === 'none'} onClick={() => setProdF('none')}>No product</Chip>
+              <Data size={11}>{`${hideIn ? fresh.length : all.length} reels`}</Data>
               <span style={{ flex: 1 }} />
               <Chip on={hideIn} onClick={() => setHideIn((v) => !v)}>{`Hide ${all.length - fresh.length} already in library`}</Chip>
               <Btn kind="light" h={36} onClick={toggleAll} disabled={!shownFresh.length}>{allPicked ? 'Clear these' : `Select these ${shownFresh.length}`}</Btn>
@@ -281,16 +312,15 @@ function InstagramSheet({ products, onClose, onDone }) {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 12 }}>
             {items.map((it) => {
               const on = pick.has(it.id);
-              const tags = (pick.get(it.id) || it.productIds).map((id) => productById.get(id)).filter(Boolean);
               return (
                 <div key={it.id} style={{ display: 'flex', flexDirection: 'column', gap: 6, opacity: it.imported ? 0.5 : 1 }}>
-                  <button type="button" disabled={it.imported} onClick={() => setPick((m) => { const n = new Map(m); if (n.has(it.id)) n.delete(it.id); else n.set(it.id, it.productIds); return n; })}
+                  <button type="button" disabled={it.imported} onClick={() => setPick((m) => { const n = new Map(m); if (n.has(it.id)) n.delete(it.id); else n.set(it.id, true); return n; })}
                     style={{ position: 'relative', aspectRatio: '9/16', padding: 0, border: 0, overflow: 'hidden', cursor: it.imported ? 'default' : 'pointer', outline: on ? `2px solid ${C.ch}` : 'none', outlineOffset: 2, background: C.ch }}>
                     {it.thumb && <img src={it.thumb} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
                     <span style={{ position: 'absolute', left: 8, top: 8, width: 22, height: 22, background: on ? C.ch : 'rgba(255,255,255,.9)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{(on || it.imported) && <Check size={14} color={on ? C.wh : C.ch} />}</span>
                   </button>
                   <Data size={10} color={C.ch}>{it.imported ? 'In library' : when(it.at)}</Data>
-                  <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>{tags.slice(0, 2).map((p) => <Tag key={p.id} cat={catOf(p)} h={18}>{ptitle(p).split(' ')[0]}</Tag>)}</div>
+                  {it.caption && <Text size={11} color={C.clay} lh={1.3} style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{it.caption}</Text>}
                 </div>
               );
             })}
@@ -301,7 +331,13 @@ function InstagramSheet({ products, onClose, onDone }) {
               <Text size={13} lh={1.45}>These reels belong to other people. I confirm each creator agreed to EDT showing it in our stores.</Text>
             </button>
           )}
-          <Text size={12} color={C.clay}>Products are suggested from each caption — change them after import from the video’s page.</Text>
+          {pick.size > 0 && (
+            <div style={{ position: 'sticky', bottom: -1, background: C.wh, borderTop: `1px solid ${C.line}`, padding: '14px 0 4px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <Text size={14} weight={500}>{`Product for these ${pick.size} reel${pick.size === 1 ? '' : 's'}`}</Text>
+              <ProductPicker products={products} value={tagIds} onChange={setTagIds} />
+              <Data size={10}>{tagIds.length ? 'They’ll be tagged with only these products.' : 'No product picked: they come in untagged. Tag them later from the library.'}</Data>
+            </div>
+          )}
         </div>
       )}
     </Sheet>
@@ -313,13 +349,13 @@ function WebsiteSheet({ products, onClose, onDone }) {
   const [state, setState] = useState({ loading: true });
   const [pick, setPick] = useState(new Set());
   const [busy, setBusy] = useState(false);
-  const productById = new Map(products.map((p) => [p.id, p]));
-  React.useEffect(() => { libraryApi('website').then((r) => { setState({ ...r, loading: false }); setPick(new Set(r.items.filter((i) => !i.imported).map((i) => i.externalId))); }).catch((e) => setState({ error: e.message, loading: false })); }, []);
+  const [tagIds, setTagIds] = useState([]);
+  React.useEffect(() => { libraryApi('website').then((r) => { setState({ ...r, loading: false }); }).catch((e) => setState({ error: e.message, loading: false })); }, []);
   const items = state.items || [];
   const run = async () => {
     setBusy(true);
     try {
-      const chosen = items.filter((i) => pick.has(i.externalId)).map((i) => ({ ...i, productIds: i.suggested }));
+      const chosen = items.filter((i) => pick.has(i.externalId)).map((i) => ({ ...i, productIds: tagIds }));
       const r = await libraryApi('importWebsite', { items: chosen });
       await onDone(`Added ${r.added} website video${r.added === 1 ? '' : 's'}`); onClose();
     } catch (e) { setState((s) => ({ ...s, error: e.message })); }
@@ -342,12 +378,18 @@ function WebsiteSheet({ products, onClose, onDone }) {
                 <span style={{ position: 'absolute', left: 8, top: 8, width: 22, height: 22, background: on ? C.ch : 'rgba(255,255,255,.9)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{(on || it.imported) && <Check size={14} color={on ? C.wh : C.ch} />}</span>
                 <span style={{ position: 'absolute', left: 8, bottom: 8, background: 'rgba(19,19,19,.7)', padding: '2px 4px' }}><Data color={C.wh} size={10}>{dur(it.duration)}</Data></span>
               </button>
-              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>{(it.suggested || []).map((id) => productById.get(id)).filter(Boolean).slice(0, 2).map((p) => <Tag key={p.id} cat={catOf(p)} h={18}>{ptitle(p).split(' ')[0]}</Tag>)}</div>
               <Data size={10}>{it.imported ? 'In library' : it.products?.[0] || it.name}</Data>
             </div>
           );
         })}
       </div>
+      {pick.size > 0 && (
+        <div style={{ position: 'sticky', bottom: -1, background: C.wh, borderTop: `1px solid ${C.line}`, padding: '14px 0 4px', marginTop: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <Text size={14} weight={500}>{`Product for these ${pick.size} video${pick.size === 1 ? '' : 's'}`}</Text>
+          <ProductPicker products={products} value={tagIds} onChange={setTagIds} />
+          <Data size={10}>{tagIds.length ? 'They’ll be tagged with only these products.' : 'No product picked: they come in untagged.'}</Data>
+        </div>
+      )}
     </Sheet>
   );
 }
@@ -423,11 +465,11 @@ function TagSheet({ products, rows, onClose, onDone }) {
     await onDone('Tagged'); onClose();
   };
   return (
-    <Sheet title="Tag with products" eyebrow={`${rows.length} videos`} onClose={onClose} width={640} footer={<><Btn kind="light" onClick={onClose}>Cancel</Btn><Btn kind="dark" onClick={save}>Save</Btn></>}>
+    <Sheet title="Tag with products" eyebrow={`${rows.length} videos`} onClose={onClose} width={640} footer={<><Btn kind="light" onClick={onClose}>Cancel</Btn><Btn kind="dark" onClick={save}>{mode === 'replace' && !ids.length ? 'Remove all tags' : 'Save'}</Btn></>}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'flex', gap: 6 }}><Chip on={mode === 'replace'} onClick={() => setMode('replace')}>Set these products</Chip><Chip on={mode === 'add'} onClick={() => setMode('add')}>Add to existing tags</Chip></div>
         <ProductPicker products={products} value={ids} onChange={setIds} />
-        <Text size={13} color={C.clay}>Tagged videos show on that product on the tablet, in the Watch feed, and in assorted loops.</Text>
+        <Text size={13} color={C.clay}>Tagged videos show on that product on the tablet, in the Watch feed, and in assorted loops. To remove all product tags, choose “Set these products”, pick none, and save.</Text>
       </div>
     </Sheet>
   );
@@ -447,7 +489,7 @@ function VideoSheet({ video: v, products, stores, onClose, onDone }) {
           <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
           <Field label="Products"><ProductPicker products={products} value={ids} onChange={setIds} /></Field>
           {stores.length > 0 && <Field label="Shows in"><StorePicker stores={stores} value={storeIds} onChange={setStoreIds} /></Field>}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}><div style={{ flex: 1 }}><Text size={15}>Hide on tablets and TVs</Text><Data size={10}>Keeps it in the library</Data></div><Toggle on={hidden} onChange={setHidden} label="Hidden" /></div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}><div style={{ flex: 1 }}><Text size={15}>Turn off everywhere</Text><Data size={10}>Stops it on every tablet and TV, in loops and on products. Stays in the library</Data></div><Toggle on={hidden} onChange={setHidden} label="Off everywhere" /></div>
           {v.caption && <Text size={13} color={C.clay} lh={1.5}>{v.caption}</Text>}
           {v.permalink && <a href={v.permalink} target="_blank" rel="noreferrer" style={{ ...MONO, fontSize: 11, color: C.ch, textTransform: 'uppercase', display: 'inline-flex', gap: 6, alignItems: 'center' }}><ExternalLink size={13} />Open on Instagram</a>}
         </div>

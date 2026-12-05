@@ -63,17 +63,6 @@ async function products() {
   return productCache;
 }
 
-// "LUMA in our kitchen" → the LUMA product(s). Matches the product's first word.
-async function guessProducts(text) {
-  const t = ` ${String(text || '').toLowerCase()} `;
-  const out = [];
-  for (const p of await products()) {
-    const name = (p.title || p.sh_title || '').trim();
-    const key = name.split(/\s+/)[0]?.toLowerCase().replace(/[^a-z0-9]/g, '');
-    if (key && key.length >= 3 && new RegExp(`[^a-z0-9]${key}[^a-z0-9]`).test(t)) out.push(p.id);
-  }
-  return out.slice(0, 6);
-}
 
 const SAFE_IG_HOST = /(^|\.)(cdninstagram\.com|fbcdn\.net)$/i;
 async function copyToStorage(url, path, contentType) {
@@ -121,7 +110,7 @@ async function instagramList({ kind = 'own' }) {
     items.push({
       id: m.id, url: m.media_url, thumb: m.thumbnail_url || null, permalink: m.permalink,
       caption: (m.caption || '').slice(0, 300), username: m.username || null, at: m.timestamp,
-      imported: known.has(`ig-${m.id}`), productIds: await guessProducts(m.caption),
+      imported: known.has(`ig-${m.id}`), productIds: [],
     });
   }
   return { connected: true, items, posts: posts.length };
@@ -137,7 +126,7 @@ async function importInstagram({ item, productIds }) {
   const video = await copyToStorage(item.url, `library/instagram/${id}.mp4`, 'video/mp4');
   let thumb = null;
   if (item.thumb) { try { thumb = (await copyToStorage(item.thumb, `library/instagram/${id}.jpg`, 'image/jpeg')).url; } catch { /* optional */ } }
-  const tags = Array.isArray(productIds) && productIds.length ? productIds : await guessProducts(item.caption);
+  const tags = Array.isArray(productIds) ? productIds.slice(0, 6) : []; // only products staff picked
   const row = check(await db().from('media').insert({
     name: (item.caption || `Reel by @${item.username || 'instagram'}`).split('\n')[0].slice(0, 80),
     kind: 'video', source: 'instagram', external_id: externalId, url: video.url, storage_path: `library/instagram/${id}.mp4`,
@@ -194,9 +183,7 @@ async function websiteList() {
   const known = await knownIds(items.map((i) => i.externalId));
   // Group products: a video on a bundle page is usually about its main product only.
   for (const i of items) {
-    const tags = new Set();
-    for (const t of await guessProducts(`${i.name} ${i.products.join(' ')}`)) tags.add(t);
-    i.suggested = tags.size ? [...tags] : i.productIds;
+    i.suggested = []; // no automatic product tags: staff pick them
     i.imported = known.has(i.externalId);
   }
   return { items: items.sort((a, b) => Number(a.imported) - Number(b.imported)), filesNote, shop: SHOP };
@@ -241,7 +228,7 @@ async function addLink({ url, name, productIds }) {
   try { u = new URL(String(url)); } catch { throw new HttpError(400, 'That is not a link'); }
   must(u.protocol === 'https:', 400, 'Use an https:// link');
   must(/\.(mp4|webm|mov)(\?|$)/i.test(u.pathname + u.search) || /cdn\.shopify\.com/.test(u.hostname), 400, 'Paste a direct video file link (ending in .mp4)');
-  const tags = Array.isArray(productIds) && productIds.length ? productIds : await guessProducts(`${name} ${u.pathname}`);
+  const tags = Array.isArray(productIds) ? productIds.slice(0, 6) : [];
   const row = check(await db().from('media').insert({
     name: String(name || u.pathname.split('/').pop() || 'Video').slice(0, 80), kind: 'video', source: 'link',
     url: u.toString(), product_ids: tags,
