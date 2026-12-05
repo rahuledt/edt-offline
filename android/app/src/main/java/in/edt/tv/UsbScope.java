@@ -333,7 +333,7 @@ final class UsbScope {
         try {
             Process pr = Runtime.getRuntime().exec(new String[] { "logcat", "-d", "-t", "800", "-v", "time" });
             java.io.BufferedReader rd = new java.io.BufferedReader(new java.io.InputStreamReader(pr.getInputStream()));
-            java.util.regex.Pattern want = java.util.regex.Pattern.compile("^\\S+ \\S+ [EWF]/(libUVCCamera|libuvc|libusb|UVCCamera|UVCPreview|DEBUG|libc)");
+            java.util.regex.Pattern want = java.util.regex.Pattern.compile("^\\S+ \\S+ [EWF]/(libUVCCamera|libuvc|libusb|UVCCamera|UVCPreview|DEBUG)");
             java.util.ArrayList<String> fresh = new java.util.ArrayList<>();
             String line;
             while ((line = rd.readLine()) != null) {

@@ -65,4 +65,29 @@ old = "            if (mFrameCallbackFunc) {\n                callback_frame = g
 assert s.count(old) == 1, 'UVCPreview.cpp callback has changed'
 s = s.replace(old, "            if (mFrameCallbackFunc && !(mPixelFormat == PIXEL_FORMAT_RAW && frameFormatType != UVC_VS_FRAME_MJPEG)) {\n                callback_frame = get_frame(callbackPixelBytes);", 1)
 p.write_text(s)
+
+# 3) Trichoscope: it describes its frame rate as a range (min = max = 30 fps) instead of a
+#    list. The library's Java side can't read a range, ends up with an empty size list,
+#    and then asks for 640x480, which this camera doesn't have. Present the range as a
+#    one-entry list so the real sizes are offered and accepted.
+p = jni / 'libuvc/src/device.c'
+s = p.read_text()
+old = """    frame->dwFrameIntervalStep = DW_TO_INT(&block[34]);
+  } else {
+    frame->intervals = calloc(block[25] + 1, sizeof(frame->intervals[0]));"""
+new = """    frame->dwFrameIntervalStep = DW_TO_INT(&block[34]);
+    {
+      /* EDT: offer the default (or fastest) rate of the range as a one-entry list */
+      uint32_t one = frame->dwDefaultFrameInterval ? frame->dwDefaultFrameInterval : frame->dwMinFrameInterval;
+      if (one) {
+        frame->intervals = calloc(2, sizeof(frame->intervals[0]));
+        frame->intervals[0] = one;
+        frame->intervals[1] = 0;
+        frame->bFrameIntervalType = 1;
+      }
+    }
+  } else {
+    frame->intervals = calloc(block[25] + 1, sizeof(frame->intervals[0]));"""
+assert s.count(old) == 1, 'device.c frame parser has changed'
+p.write_text(s.replace(old, new, 1))
 print('patched')
