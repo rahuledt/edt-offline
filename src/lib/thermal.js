@@ -83,11 +83,13 @@ export function paintThermal(ctx, values, celsius) {
   const span = hi - lo || 1;
   const img = ctx.createImageData(W, H);
   const side = [{ v: -1e9, x: 0, y: 0 }, { v: -1e9, x: 0, y: 0 }];
+  const hot = { v: -1e9, x: 0, y: 0 };
   for (let y = 0; y < H; y += 1) {
     for (let x = 0; x < W; x += 1) {
       const i = y * W + x; const v = values[i];
       const p = Math.max(0, Math.min(255, Math.round(((v - lo) / span) * 255)));
       img.data[i * 4] = PALETTE[p * 3]; img.data[i * 4 + 1] = PALETTE[p * 3 + 1]; img.data[i * 4 + 2] = PALETTE[p * 3 + 2]; img.data[i * 4 + 3] = 255;
+      if (x > 6 && x < W - 6 && y > 6 && y < H - 6 && v > hot.v) { hot.v = v; hot.x = x; hot.y = y; }
       // ignore a thin border and the centre line when looking for the hottest point
       if (x > 6 && x < W - 6 && y > 6 && y < H - 6 && Math.abs(x - W / 2) > 6) {
         const s = side[x < W / 2 ? 0 : 1];
@@ -96,6 +98,6 @@ export function paintThermal(ctx, values, celsius) {
     }
   }
   ctx.putImageData(img, 0, 0);
-  return { left: side[0], right: side[1], lo, hi };
+  return { left: side[0], right: side[1], hot, lo, hi };
 }
 export const THERMAL_SIZE = { W, H };

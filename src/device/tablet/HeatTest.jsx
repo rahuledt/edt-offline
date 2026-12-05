@@ -1,31 +1,76 @@
-// SUKI heat test — a thermal camera looks at two hair strands at once:
-// a regular dryer blows on the left one, SUKI on the right. The tablet shows
-// the live heat picture, the hottest point on each side, and after 15 seconds
-// the difference. Needs the EDT Offline app and a USB thermal camera.
+// SUKI heat test — a thermal camera watches a hair strand while a dryer blows on it.
+// Two recordings, one after the other: a regular dryer, then SUKI. Each one draws
+// the heat on the hair second by second, and the result puts both lines on one
+// chart. Needs the EDT Offline app and a USB thermal camera.
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeftRight, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { C, Eyebrow, Data, Display, Text, Btn, SANS } from '../../ui/kit.jsx';
 import { TopBar, Back } from './chrome.jsx';
 import { b64ToBytes, decodeThermal, paintThermal, THERMAL_SIZE } from '../../lib/thermal.js';
 
 const SECONDS = 15;
 const { W, H } = THERMAL_SIZE;
+const WHO = { reg: { name: 'Regular dryer', color: C.or }, suki: { name: 'SUKI', color: C.lime } };
 
 // While °C isn't decoded for a frame type, one sample of it is sent per app start.
 const sampled = new Set();
 
+// What one recording looked like, leaving out the first two seconds while the hair warms up.
+function summary(pts) {
+  const v = pts.filter((p) => p.t >= 2).map((p) => p.v);
+  if (v.length < 4) return null;
+  const s = [...v].sort((a, b) => a - b);
+  const lo = s[Math.floor(s.length * 0.05)]; const hi = s[Math.ceil(s.length * 0.95) - 1];
+  return { avg: v.reduce((a, b) => a + b, 0) / v.length, lo, hi, swing: hi - lo };
+}
+
+// Heat on the hair over the recording: one line per dryer, each named at its end.
+function Chart({ series, celsius, width = 504, height = 220 }) {
+  const all = series.flatMap((s) => s.pts.map((p) => p.v));
+  const pad = { l: 44, r: 96, t: 12, b: 26 };
+  let lo = all.length ? Math.min(...all) : 0; let hi = all.length ? Math.max(...all) : 1;
+  const room = Math.max((hi - lo) * 0.15, celsius ? 3 : 8); lo -= room; hi += room;
+  const x = (t) => pad.l + (Math.min(t, SECONDS) / SECONDS) * (width - pad.l - pad.r);
+  const y = (v) => pad.t + (1 - (v - lo) / (hi - lo)) * (height - pad.t - pad.b);
+  const unit = (v) => (celsius ? `${Math.round(v)}°` : `${Math.round((v / 255) * 100)}`);
+  const ticks = [0, 0.5, 1].map((f) => lo + room + f * (hi - lo - 2 * room));
+  // keep the two end labels from sitting on top of each other
+  const ends = series.filter((s) => s.pts.length).map((s) => ({ s, at: y(s.pts[s.pts.length - 1].v) })).sort((a, b) => a.at - b.at);
+  if (ends.length === 2 && ends[1].at - ends[0].at < 18) { const mid = (ends[0].at + ends[1].at) / 2; ends[0].at = mid - 9; ends[1].at = mid + 9; }
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} style={{ width: '100%', display: 'block' }} role="img" aria-label="Heat on the hair over 15 seconds">
+      {ticks.map((v, i) => (
+        <g key={i}>
+          <line x1={pad.l} x2={width - pad.r} y1={y(v)} y2={y(v)} stroke="#34342F" strokeWidth="1" />
+          <text x={pad.l - 8} y={y(v) + 4} textAnchor="end" fill={C.dune} style={{ ...SANS, fontSize: 12 }}>{unit(v)}</text>
+        </g>
+      ))}
+      {[0, 5, 10, 15].map((t) => <text key={t} x={x(t)} y={height - 6} textAnchor="middle" fill={C.dune} style={{ ...SANS, fontSize: 12 }}>{`${t} s`}</text>)}
+      {series.map((s) => s.pts.length > 1 && <polyline key={s.name} fill="none" stroke={s.color} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" points={s.pts.map((p) => `${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ')} />)}
+      {ends.map(({ s, at }) => {
+        const p = s.pts[s.pts.length - 1];
+        return (
+          <g key={s.name}>
+            <circle cx={x(p.t)} cy={y(p.v)} r="4.5" fill={s.color} stroke={C.ch} strokeWidth="2" />
+            <text x={x(p.t) + 10} y={at + 4} fill={C.wh} style={{ ...SANS, fontSize: 13 }}>{s.name}</text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
 export default function HeatTest({ go, products, openProduct, setBusyFlow, api }) {
   const native = typeof window !== 'undefined' && typeof window.EDTApp?.scopeStatus === 'function' ? window.EDTApp : null;
   const [step, setStep] = useState('intro'); // intro | live | result
+  const [who, setWho] = useState('reg');     // which dryer is being recorded
   const [usb, setUsb] = useState(() => { try { return native ? JSON.parse(native.scopeStatus()) : null; } catch { return null; } });
-  const [now, setNow] = useState(null);      // { left, right, celsius }
-  const [swap, setSwap] = useState(false);   // SUKI on the left instead
-  const [run, setRun] = useState(null);      // { endsAt }
+  const [now, setNow] = useState(null);      // { hot, celsius }
+  const [run, setRun] = useState(null);      // { startAt, endsAt }
   const [left, setLeft] = useState(0);
-  const [result, setResult] = useState(null);
+  const [lines, setLines] = useState({ reg: [], suki: [] });
   const canvas = useRef(null); const small = useRef(null);
-  const peak = useRef({ a: -1e9, b: -1e9, sumA: 0, sumB: 0, n: 0 });
-  const frames = useRef(0);
+  const frames = useRef(0); const recent = useRef([]); const unitC = useRef(false);
   const camOk = Boolean(native && usb?.state === 'open' && usb?.raw);
 
   useEffect(() => {
@@ -44,51 +89,48 @@ export default function HeatTest({ go, products, openProduct, setBusyFlow, api }
     window.__edtScopeRaw = (b64, w) => {
       const d = decodeThermal(b64ToBytes(b64), w);
       frames.current += 1;
-      // While this camera's format is being worked out: send two sample frames.
       if (!d.celsius && frames.current === 40 && !sampled.has(b64.length)) { sampled.add(b64.length); api?.('debugBlob', { b64, name: `thermal-${w}-${d.debug.rows || 0}` }).catch(() => {}); }
       if (frames.current === 1 || frames.current % 40 === 0) { window.__edtHeatDebug = { ...d.debug, celsius: d.celsius, frames: frames.current }; if (frames.current === 1) window.__edtBeat?.(); }
       if (!d.values) return;
       const r = paintThermal(small.current.getContext('2d'), d.values, d.celsius);
       const c = canvas.current;
       if (c) { const ctx = c.getContext('2d'); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(small.current, 0, 0, c.width, c.height); }
-      setNow({ ...r, celsius: d.celsius });
+      // steady the reading: the middle of the last three frames
+      recent.current = [...recent.current.slice(-2), r.hot.v];
+      const mid = [...recent.current].sort((a, b) => a - b)[Math.floor(recent.current.length / 2)];
+      unitC.current = d.celsius;
+      setNow({ hot: { ...r.hot, v: mid }, celsius: d.celsius });
     };
     native.scopeStream(true);
     return () => { native.scopeStream(false); window.__edtScopeRaw = null; };
   }, [step, native]);
 
-  // During the timed run: remember the hottest reading on each side.
+  // While recording: add each reading to this dryer's line.
   useEffect(() => {
     if (!run || !now) return;
-    const p = peak.current;
-    p.a = Math.max(p.a, now.left.v); p.b = Math.max(p.b, now.right.v);
-    p.sumA += now.left.v; p.sumB += now.right.v; p.n += 1; p.lo = now.lo; p.celsius = now.celsius;
-  }, [now, run]);
+    const t = (Date.now() - run.startAt) / 1000;
+    if (t <= SECONDS) setLines((l) => ({ ...l, [who]: [...l[who], { t, v: now.hot.v }] }));
+  }, [now]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!run) return undefined;
     const t = setInterval(() => {
       const s = Math.max(0, Math.ceil((run.endsAt - Date.now()) / 1000));
       setLeft(s);
-      if (s === 0) {
-        clearInterval(t);
-        const p = peak.current;
-        const reg = swap ? p.b : p.a; const suki = swap ? p.a : p.b;
-        setResult({ reg, suki, celsius: p.celsius, lo: p.lo, image: canvas.current?.toDataURL('image/jpeg', 0.85), swap });
-        setRun(null); setStep('result');
-      }
+      if (s === 0) { clearInterval(t); setRun(null); }
     }, 200);
     return () => clearInterval(t);
-  }, [run, swap]);
+  }, [run]);
 
-  const start = () => { peak.current = { a: -1e9, b: -1e9, sumA: 0, sumB: 0, n: 0 }; setLeft(SECONDS); setRun({ endsAt: Date.now() + SECONDS * 1000 }); };
-  const again = () => { setResult(null); setNow(null); setStep('live'); };
+  const record = () => { setLines((l) => ({ ...l, [who]: [] })); setLeft(SECONDS); setRun({ startAt: Date.now(), endsAt: Date.now() + SECONDS * 1000 }); };
+  const restart = () => { setLines({ reg: [], suki: [] }); setWho('reg'); setRun(null); setStep('live'); };
   const suki = products.find((p) => /^suki/i.test(p.title));
-  const names = swap ? ['SUKI', 'Regular dryer'] : ['Regular dryer', 'SUKI'];
-  const show = (v, celsius) => (v == null || v < -1e8 ? '—' : celsius ? `${Math.round(v)}°C` : `${Math.round((v / 255) * 100)}`);
+  const celsius = now ? now.celsius : unitC.current;
+  const show = (v) => (v == null || v < -1e8 ? '—' : celsius ? `${Math.round(v)}°C` : `${Math.round((v / 255) * 100)}`);
   const status = !native ? 'Open this on the store tablet app' : camOk ? 'Thermal camera connected' : usb?.state === 'open' ? 'That’s the hair scope — plug in the thermal camera' : usb?.state === 'asking' ? 'Tap Allow on the screen' : usb?.state === 'noframes' ? 'Camera found, but no picture — unplug and plug it in again' : 'Plug the thermal camera into the tablet';
+  const series = ['reg', 'suki'].map((k) => ({ ...WHO[k], pts: lines[k] }));
 
   if (step === 'intro') {
-    const steps = [['01', 'Two hair strands, side by side', 'Hang them on the stand about a hand apart, facing the tablet’s camera'], ['02', 'Regular dryer left, SUKI right', 'Both on their hottest setting, the same distance from the hair'], ['03', 'Watch the heat for 15 seconds', 'The camera shows how hot each strand gets']];
+    const steps = [['01', 'Regular dryer first', 'Blow it on a hair strand in front of the camera for 15 seconds'], ['02', 'Then SUKI', 'A fresh strand, the same distance away, for 15 seconds'], ['03', 'Compare the two lines', 'One chart shows how the heat on the hair behaved with each dryer']];
     return (
       <div style={{ position: 'absolute', inset: 0, background: C.ch }}>
         <TopBar dark showTv={false} left={<Back dark label="Home" onClick={() => go('home')} />} right={<Data color={camOk ? C.lime : C.dune} size={11}>{status}</Data>} />
@@ -96,8 +138,8 @@ export default function HeatTest({ go, products, openProduct, setBusyFlow, api }
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 20 }}>
             <Eyebrow color={C.lime}>SUKI · heat test</Eyebrow>
             <Display size={56} color={C.wh}>Heat you can see.</Display>
-            <Text size={18} color={C.dune} lh={1.45} style={{ maxWidth: 520 }}>Too much heat is what damages hair. A thermal camera shows how hot a regular dryer makes it — and how SUKI keeps it in the safe zone.</Text>
-            <div style={{ marginTop: 'auto' }}><Btn kind="lime" h={64} style={{ width: 360 }} onClick={() => setStep('live')}>Start</Btn></div>
+            <Text size={18} color={C.dune} lh={1.45} style={{ maxWidth: 520 }}>Too much heat is what damages hair. A thermal camera records the heat on the hair from a regular dryer, then from SUKI, so you can see the difference.</Text>
+            <div style={{ marginTop: 'auto' }}><Btn kind="lime" h={64} style={{ width: 360 }} onClick={restart}>Start</Btn></div>
           </div>
           <div style={{ width: 520, borderBottom: `1px solid ${C.lineD}`, alignSelf: 'center' }}>
             {steps.map(([n, t, s]) => (
@@ -112,34 +154,43 @@ export default function HeatTest({ go, products, openProduct, setBusyFlow, api }
     );
   }
 
-  if (step === 'result' && result) {
-    const { reg, suki: sk, celsius } = result;
-    const diff = reg - sk;
-    const clear = celsius ? diff >= 3 : diff >= 12;
-    const headline = clear ? (celsius ? `SUKI kept the hair ${Math.round(diff)}°C cooler.` : 'SUKI kept the hair cooler.') : 'Both read about the same.';
-    const base = celsius ? Math.min(result.lo ?? 22, 25) : 0;
-    const bar = (v) => `${Math.max(6, Math.min(100, ((v - base) / ((Math.max(reg, sk) - base) || 1)) * 100))}%`;
+  if (step === 'result') {
+    const a = summary(lines.reg); const b = summary(lines.suki);
+    const n = (v) => (celsius ? `${Math.round(v)}°C` : `${Math.round((v / 255) * 100)}`);
+    const big = celsius ? 5 : 15; // a change in heat worth calling out
+    const varies = a && b && b.swing >= big && b.swing >= a.swing * 1.5;
+    const cooler = a && b && a.avg - b.avg >= (celsius ? 3 : 10);
+    const headline = !a || !b ? 'Not enough was recorded.'
+      : varies ? 'SUKI kept changing its heat. The regular dryer held one.'
+        : cooler ? (celsius ? `SUKI ran ${Math.round(a.avg - b.avg)}°C cooler on the hair.` : 'SUKI ran cooler on the hair.')
+          : 'Both dryers read about the same.';
+    const note = !a || !b ? 'Run the test again and keep the dryer on the hair for the full 15 seconds.'
+      : varies || cooler ? `Hottest point on the hair, read by the thermal camera${celsius ? '' : ' as a heat level from 0 to 100'}.`
+        : 'Check that each dryer was on its hottest setting and the same distance from the hair, then run it again.';
     return (
       <div style={{ position: 'absolute', inset: 0, background: C.ch }}>
         <TopBar dark showTv={false} left={<Back dark label="Home" onClick={() => go('home')} />} />
-        <div className="edt-in" style={{ position: 'absolute', left: 48, right: 48, top: 96, bottom: 36, display: 'flex', gap: 40 }}>
-          <div style={{ width: 600, flex: 'none', position: 'relative', alignSelf: 'center' }}>
-            {result.image && <img src={result.image} alt="Heat picture of both hair strands" style={{ width: '100%', display: 'block' }} />}
-            <Data color={C.wh} size={11} style={{ position: 'absolute', left: 12, top: 10 }}>{result.swap ? 'SUKI' : 'Regular dryer'}</Data>
-            <Data color={C.wh} size={11} style={{ position: 'absolute', right: 12, top: 10 }}>{result.swap ? 'Regular dryer' : 'SUKI'}</Data>
+        <div className="edt-in" style={{ position: 'absolute', left: 48, right: 48, top: 96, bottom: 36, display: 'flex', gap: 44 }}>
+          <div style={{ width: 640, flex: 'none', alignSelf: 'center' }}>
+            <Data color={C.dune} size={11}>{`Heat on the hair${celsius ? ' · °C' : ' · level 0–100'}`}</Data>
+            <div style={{ marginTop: 10 }}><Chart series={series} celsius={celsius} width={640} height={380} /></div>
           </div>
-          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 22, justifyContent: 'center' }}>
-            <Eyebrow color={C.lime}>After 15 seconds</Eyebrow>
-            <Display size={48} color={C.wh}>{headline}</Display>
-            {[['Regular dryer', reg, C.or], ['SUKI', sk, C.lime]].map(([l, v, col]) => (
-              <div key={l}>
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: 12 }}><Text size={18} color={C.wh} style={{ flex: 1 }}>{l}</Text><span style={{ ...SANS, fontSize: 44, fontWeight: 300, color: C.wh, letterSpacing: '-0.03em' }}>{show(v, celsius)}</span></div>
-                <div style={{ height: 10, background: '#2E2E2B' }}><div style={{ height: '100%', width: bar(v), background: col }} /></div>
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 20, justifyContent: 'center' }}>
+            <Eyebrow color={C.lime}>15 seconds each</Eyebrow>
+            <Display size={42} color={C.wh}>{headline}</Display>
+            {a && b && [['reg', a], ['suki', b]].map(([k, s]) => (
+              <div key={k} style={{ display: 'flex', alignItems: 'center', gap: 14, borderTop: `1px solid ${C.lineD}`, paddingTop: 14 }}>
+                <span style={{ width: 12, height: 12, borderRadius: '50%', background: WHO[k].color, flex: 'none' }} />
+                <Text size={18} color={C.wh} style={{ flex: 1 }}>{WHO[k].name}</Text>
+                <div style={{ textAlign: 'right' }}>
+                  <div style={{ ...SANS, fontSize: 34, fontWeight: 300, color: C.wh, letterSpacing: '-0.03em', lineHeight: 1.1 }}>{Math.round(s.hi) === Math.round(s.lo) ? n(s.hi) : `${celsius ? Math.round(s.lo) : Math.round((s.lo / 255) * 100)}–${n(s.hi)}`}</div>
+                  <Data color={C.dune} size={10}>{`average ${n(s.avg)}`}</Data>
+                </div>
               </div>
             ))}
-            <Text size={14} color={C.dune} lh={1.45}>{!clear ? 'Check that both dryers are on, on their hottest setting and the same distance from the hair, then run it again.' : celsius ? 'Hottest point on each hair strand, measured by the thermal camera.' : 'Heat level of the hottest point on each strand (100 = hottest in the picture).'}</Text>
-            <div style={{ display: 'flex', gap: 12, marginTop: 6 }}>
-              <Btn kind="ondark" h={56} icon={<RotateCcw size={18} />} onClick={again}>Run again</Btn>
+            <Text size={14} color={C.dune} lh={1.45}>{note}</Text>
+            <div style={{ display: 'flex', gap: 12, marginTop: 4 }}>
+              <Btn kind="ondark" h={56} icon={<RotateCcw size={18} />} onClick={restart}>Run again</Btn>
               {suki && <Btn kind="lime" h={56} style={{ flex: 1 }} onClick={() => openProduct(suki)}>See SUKI</Btn>}
             </div>
           </div>
@@ -148,36 +199,38 @@ export default function HeatTest({ go, products, openProduct, setBusyFlow, api }
     );
   }
 
-  // live
-  const vL = now?.left.v; const vR = now?.right.v;
-  const dot = (s, k) => (now ? <span key={k} style={{ position: 'absolute', left: `${(s.x / W) * 100}%`, top: `${(s.y / H) * 100}%`, width: 22, height: 22, marginLeft: -11, marginTop: -11, border: `2px solid ${C.wh}`, borderRadius: '50%', boxShadow: '0 0 0 1px rgba(0,0,0,.6)' }} /> : null);
+  // live: one dryer at a time
+  const mine = lines[who]; const done = !run && mine.length > 3;
+  const me = WHO[who];
   return (
     <div style={{ position: 'absolute', inset: 0, background: C.ch }}>
-      <TopBar dark showTv={false} left={<Back dark label="Back" onClick={() => { setRun(null); setStep('intro'); }} />} right={<Data color={camOk ? C.lime : C.dune} size={11}>{status}</Data>} />
-      <div style={{ position: 'absolute', left: 48, top: 92, bottom: 32, width: 792, display: 'flex', alignItems: 'center' }}>
+      <TopBar dark showTv={false} left={<Back dark label="Back" onClick={() => { setRun(null); if (who === 'suki' && !run) { setWho('reg'); } else setStep('intro'); }} />} right={<Data color={camOk ? C.lime : C.dune} size={11}>{status}</Data>} />
+      <div style={{ position: 'absolute', left: 48, top: 92, bottom: 32, width: 640, display: 'flex', alignItems: 'center' }}>
         <div style={{ position: 'relative', width: '100%', aspectRatio: `${W}/${H}`, background: '#000' }}>
-          <canvas ref={canvas} width={792} height={594} style={{ width: '100%', height: '100%', display: 'block' }} />
-          <div style={{ position: 'absolute', left: '50%', top: 0, bottom: 0, width: 0, borderLeft: '1px dashed rgba(255,255,255,.6)' }} />
-          <Data color={C.wh} size={12} style={{ position: 'absolute', left: 14, top: 12 }}>{names[0]}</Data>
-          <Data color={C.wh} size={12} style={{ position: 'absolute', right: 14, top: 12 }}>{names[1]}</Data>
-          {now && dot(now.left, 'l')}{now && dot(now.right, 'r')}
+          <canvas ref={canvas} width={640} height={480} style={{ width: '100%', height: '100%', display: 'block' }} />
+          <Data color={C.wh} size={12} style={{ position: 'absolute', left: 14, top: 12 }}>{me.name}</Data>
+          {now && <span style={{ position: 'absolute', left: `${(now.hot.x / W) * 100}%`, top: `${(now.hot.y / H) * 100}%`, width: 22, height: 22, marginLeft: -11, marginTop: -11, border: `2px solid ${C.wh}`, borderRadius: '50%', boxShadow: '0 0 0 1px rgba(0,0,0,.6)' }} />}
           {!now && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', padding: 40, textAlign: 'center' }}><Text size={18} color={C.dune}>{camOk ? 'Starting the camera…' : status}</Text></div>}
         </div>
       </div>
-      <div style={{ position: 'absolute', left: 880, right: 48, top: 104, bottom: 36, display: 'flex', flexDirection: 'column', gap: 18 }}>
-        <Eyebrow color={C.lime}>{run ? `Measuring · ${left} s` : 'Live'}</Eyebrow>
-        {[[names[0], vL], [names[1], vR]].map(([l, v]) => (
-          <div key={l} style={{ background: '#1E1E1C', padding: '16px 18px' }}>
-            <Data color={C.dune} size={11}>{`${l} · hottest point`}</Data>
-            <div style={{ ...SANS, fontSize: 64, fontWeight: 300, color: C.wh, letterSpacing: '-0.04em', lineHeight: 1.1 }}>{show(v, now?.celsius)}</div>
-          </div>
-        ))}
-        {now && !now.celsius && <Data color={C.muteD} size={10}>Heat level, 0–100 (this camera isn’t sending °C yet)</Data>}
-        {run && <div style={{ height: 6, background: '#2E2E2B' }}><div style={{ height: '100%', width: `${100 - (left / SECONDS) * 100}%`, background: C.lime, transition: 'width .2s linear' }} /></div>}
+      <div style={{ position: 'absolute', left: 728, right: 48, top: 104, bottom: 36, display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <Eyebrow color={me.color}>{`Step ${who === 'reg' ? 1 : 2} of 2 · ${me.name}`}</Eyebrow>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 14 }}>
+          <div style={{ ...SANS, fontSize: 84, fontWeight: 300, color: C.wh, letterSpacing: '-0.04em', lineHeight: 1 }}>{show(now?.hot.v)}</div>
+          <Data color={C.dune} size={11}>{celsius ? 'hottest point on the hair' : 'heat level, 0–100'}</Data>
+        </div>
+        <div style={{ background: '#1E1E1C', padding: '14px 10px 8px' }}><Chart series={series} celsius={celsius} /></div>
+        {run && <div style={{ height: 6, background: '#2E2E2B' }}><div style={{ height: '100%', width: `${100 - (left / SECONDS) * 100}%`, background: me.color, transition: 'width .2s linear' }} /></div>}
         <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <Btn kind="ondark" h={48} icon={<ArrowLeftRight size={16} />} disabled={Boolean(run)} onClick={() => setSwap((s) => !s)}>Swap sides</Btn>
-          <Btn kind="lime" h={64} disabled={!now || Boolean(run)} onClick={start}>{run ? `${left} s…` : `Start ${SECONDS}-second test`}</Btn>
-          <Text size={13} color={C.dune} lh={1.4}>Turn both dryers on, then press Start.</Text>
+          {done ? (
+            <div style={{ display: 'flex', gap: 10 }}>
+              <Btn kind="ondark" h={64} icon={<RotateCcw size={18} />} onClick={record}>Redo</Btn>
+              <Btn kind="lime" h={64} style={{ flex: 1 }} onClick={() => { if (who === 'reg') setWho('suki'); else setStep('result'); }}>{who === 'reg' ? 'Next: SUKI' : 'See the result'}</Btn>
+            </div>
+          ) : (
+            <Btn kind="lime" h={64} disabled={!now || Boolean(run)} onClick={record}>{run ? `Recording · ${left} s` : `Record ${SECONDS} seconds`}</Btn>
+          )}
+          <Text size={13} color={C.dune} lh={1.4}>{done ? (who === 'reg' ? 'Switch to a fresh hair strand and pick up SUKI.' : 'Both dryers are recorded.') : `Blow the ${who === 'reg' ? 'regular dryer' : 'SUKI'} on the hair strand, then press Record.`}</Text>
         </div>
       </div>
     </div>
