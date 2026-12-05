@@ -54,7 +54,6 @@ function Panel({ bundle, api, pin, onClose, refresh, say }) {
   const [busy, setBusy] = useState('');
   const update = useAppUpdate();
   const featured = featureActive(config.feature) ? config.feature.productId : null;
-  const native = typeof window !== 'undefined' ? window.EDTApp : null;
 
   const run = async (label, body) => {
     setBusy(label);
@@ -82,7 +81,10 @@ function Panel({ bundle, api, pin, onClose, refresh, say }) {
     <div className="edt-fade edt-scroll" style={{ position: 'absolute', inset: 0, zIndex: 50, background: C.ch, padding: '28px 32px', boxSizing: 'border-box' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}><Lock size={18} color={C.lime} /><Data color={C.lime} size={12}>Staff · unlocked</Data></div>
-        <Btn kind="white" h={48} onClick={onClose}>Lock &amp; close</Btn>
+        <div style={{ display: 'flex', gap: 10 }}>
+          <Btn kind="ondark" h={48} onClick={() => { const n = window.EDTApp; if (n && n.openSettings) n.openSettings(); else say('Kiosk settings only open inside the EDT app'); }}>Kiosk &amp; app settings</Btn>
+          <Btn kind="white" h={48} onClick={onClose}>Lock &amp; close</Btn>
+        </div>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr 1fr', gap: 40 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -101,7 +103,6 @@ function Panel({ bundle, api, pin, onClose, refresh, say }) {
               : <Data color={C.lime} size={11}>{`App ${update.latest.versionName} available — reinstall from /app.apk`}</Data>)}
             <div style={{ display: 'flex', gap: 8 }}>
               <Btn kind="ondark" h={44} style={{ flex: 1 }} onClick={() => window.location.reload()}>Reload</Btn>
-              {native?.openSettings && <Btn kind="ondark" h={44} style={{ flex: 1 }} onClick={() => native.openSettings()}>App settings</Btn>}
             </div>
             <Btn kind="ondark" h={44} onClick={() => { if (window.confirm('Forget this tablet? It will show a new pairing code.')) { clearIdentity(); window.location.reload(); } }}>Reset &amp; pair again</Btn>
           </div>
