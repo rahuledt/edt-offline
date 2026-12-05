@@ -124,8 +124,9 @@ export function effectiveProduct(p, mediaById, videoIdsByProduct) {
     reviews: (Array.isArray(p.sh_reviews) ? p.sh_reviews : [])
       .filter((r) => r && !(p.hidden_reviews || []).includes(r.id) && (r.rating || 0) >= 4 && String(r.text || '').trim().length >= 12)
       .slice(0, 12),
-    specs: (Array.isArray(p.specs) ? p.specs : []).filter((r) => r && r.label).map((r) => ({ label: String(r.label), value: String(r.value || ''), alt: String(r.alt || '') })),
+    specs: (Array.isArray(p.specs) ? p.specs : []).filter((r) => r && r.label).map((r) => ({ label: String(r.label), value: String(r.value || ''), alt: String(r.alt || ''), alt2: String(r.alt2 || '') })),
     compareLabel: p.compare_label || '',
+    compareLabel2: p.compare_label2 || '',
     reports: (Array.isArray(p.reports) ? p.reports : []).filter((r) => r && Array.isArray(r.pages) && r.pages.length)
       .map((r) => ({ id: r.id, title: r.title || 'Test report', lab: r.lab || '', date: r.date || '', pages: r.pages.slice(0, 20), pdf: r.pdf || null })),
     sort: p.sort,

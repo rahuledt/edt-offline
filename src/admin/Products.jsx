@@ -93,6 +93,7 @@ function ProductSheet({ product: p, videos, onClose, reload }) {
   const [reports, setReports] = useState(Array.isArray(p.reports) ? p.reports : []);
   const [specs, setSpecs] = useState(Array.isArray(p.specs) && p.specs.length ? p.specs : []);
   const [compareLabel, setCompareLabel] = useState(p.compare_label || '');
+  const [compareLabel2, setCompareLabel2] = useState(p.compare_label2 || '');
   const [hidden, setHidden] = useState(p.hidden_reviews || []);
   const [cutout, setCutout] = useState(p.cutout_url || '');
   const [dropped, setDropped] = useState([]);
@@ -100,8 +101,9 @@ function ProductSheet({ product: p, videos, onClose, reload }) {
     must(await supabase.from('products').update({
       title: f.title.trim() || null, tagline: f.tagline.trim() || null, price: f.price === '' ? null : Number(f.price), image_url: null,
       gallery: custom ? gallery : [],
-      specs: specs.map((r) => ({ label: (r.label || '').trim(), value: (r.value || '').trim(), alt: (r.alt || '').trim() })).filter((r) => r.label),
+      specs: specs.map((r) => ({ label: (r.label || '').trim(), value: (r.value || '').trim(), alt: (r.alt || '').trim(), alt2: (r.alt2 || '').trim() })).filter((r) => r.label),
       compare_label: compareLabel.trim() || null,
+      compare_label2: compareLabel2.trim() || null,
       hidden_reviews: hidden,
       cutout_url: cutout || null,
       reports: reports.map((r) => ({ ...r, title: (r.title || '').trim() || 'Test report', lab: (r.lab || '').trim(), date: (r.date || '').trim() })),
@@ -128,7 +130,7 @@ function ProductSheet({ product: p, videos, onClose, reload }) {
         </div>
         <Field label="Key points" hint="One per line, 3–4 lines. Shown as numbered points on the tablet."><TextArea value={f.bullets} onChange={set('bullets')} rows={4} /></Field>
         <Field label="Description" hint="Leave empty to use the website’s"><TextArea value={f.description} onChange={set('description')} rows={5} placeholder={(p.sh_description || '').slice(0, 200)} /></Field>
-        <Specs specs={specs} onChange={setSpecs} label={compareLabel} onLabel={setCompareLabel} name={ptitle(p)} />
+        <Specs specs={specs} onChange={setSpecs} label={compareLabel} onLabel={setCompareLabel} label2={compareLabel2} onLabel2={setCompareLabel2} name={ptitle(p)} />
         <ReviewsField product={p} hidden={hidden} onChange={setHidden} />
         <Reports reports={reports} productId={p.id} onChange={setReports} onDrop={(r) => setDropped((d) => [...d, r])} />
         <ProductVideos product={p} videos={videos} reload={reload} />
@@ -289,21 +291,28 @@ function Reports({ reports, productId, onChange, onDrop }) {
 const iconBtn = { width: 28, height: 28, display: 'grid', placeItems: 'center', background: C.wh, border: `1px solid ${C.line}`, cursor: 'pointer', padding: 0 };
 
 // Compare: rows like "Bowl material — Borosilicate glass — Non-stick coated metal".
-function Specs({ specs, onChange, label, onLabel, name }) {
+function Specs({ specs, onChange, label, onLabel, label2, onLabel2, name }) {
   const upd = (i, k, v) => onChange(specs.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
-  const add = () => onChange([...specs, { label: '', value: '', alt: '' }]);
+  const add = () => onChange([...specs, { label: '', value: '', alt: '', alt2: '' }]);
   const drop = (i) => onChange(specs.filter((_, j) => j !== i));
   const move = (i, d) => { const n = [...specs]; const j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; onChange(n); };
+  const cols = '1.3fr 1fr 1fr 1fr 92px';
   return (
-    <Field label={`Compare · ${specs.length} rows`} hint="Shown on the tablet’s Compare screen. Products with the same row names line up side by side. Fill the last column to also compare with a typical alternative.">
+    <Field label={`Compare · ${specs.length} rows`} hint="Shown on the tablet’s Compare screen. Write Yes or No to show a tick or a cross. Name up to two typical alternatives (e.g. Ceramic coated air fryer, Regular air fryer) and fill their columns. EDT products with the same row names also line up side by side.">
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <Input value={label} onChange={(e) => onLabel(e.target.value)} placeholder="Typical alternative, e.g. Regular air fryer" />
-        {specs.length > 0 && <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 92px', gap: 6 }}><Data size={9}>Row</Data><Data size={9}>{name}</Data><Data size={9}>{label || 'Typical alternative'}</Data><span /></div>}
+        <div style={{ display: 'grid', gridTemplateColumns: cols, gap: 6 }}>
+          <span /><span />
+          <Input value={label} onChange={(e) => onLabel(e.target.value)} placeholder="Alternative 1, e.g. Ceramic coated" />
+          <Input value={label2} onChange={(e) => onLabel2(e.target.value)} placeholder="Alternative 2 (optional)" />
+          <span />
+        </div>
+        {specs.length > 0 && <div style={{ display: 'grid', gridTemplateColumns: cols, gap: 6 }}><Data size={9}>Row</Data><Data size={9}>{name}</Data><Data size={9}>{label || 'Alternative 1'}</Data><Data size={9}>{label2 || 'Alternative 2'}</Data><span /></div>}
         {specs.map((r, i) => (
-          <div key={i} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 92px', gap: 6 }}>
+          <div key={i} style={{ display: 'grid', gridTemplateColumns: cols, gap: 6 }}>
             <Input value={r.label} onChange={(e) => upd(i, 'label', e.target.value)} placeholder="Bowl material" />
-            <Input value={r.value} onChange={(e) => upd(i, 'value', e.target.value)} placeholder="Borosilicate glass" />
-            <Input value={r.alt} onChange={(e) => upd(i, 'alt', e.target.value)} placeholder="Non-stick coated metal" />
+            <Input value={r.value} onChange={(e) => upd(i, 'value', e.target.value)} placeholder="Yes" />
+            <Input value={r.alt || ''} onChange={(e) => upd(i, 'alt', e.target.value)} placeholder="No" />
+            <Input value={r.alt2 || ''} onChange={(e) => upd(i, 'alt2', e.target.value)} placeholder={label2 ? 'No' : '—'} disabled={!label2 && !r.alt2} />
             <div style={{ display: 'flex', gap: 4 }}>
               <button type="button" onClick={() => move(i, -1)} disabled={!i} style={iconBtn} title="Up"><ArrowLeft size={14} style={{ transform: 'rotate(90deg)' }} /></button>
               <button type="button" onClick={() => move(i, 1)} disabled={i === specs.length - 1} style={iconBtn} title="Down"><ArrowLeft size={14} style={{ transform: 'rotate(-90deg)' }} /></button>
