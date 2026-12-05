@@ -129,6 +129,7 @@ export default function DeviceApp() {
       if (c.type === 'reload') window.location.reload();
       if (c.type === 'updateApp') installApp();
       if (c.type === 'scanLights') window.EDTApp?.bleScan?.();
+      if (c.type === 'appSettings') window.EDTApp?.openSettings?.();
       if (c.type === 'flashLight' && c.light) flashLight(c.light);
       if (c.type === 'lightLook' && c.light) showLook(c.light);
       if (c.type === 'identify') { setIdentify(true); clearTimeout(t); t = setTimeout(() => setIdentify(false), 10000); }

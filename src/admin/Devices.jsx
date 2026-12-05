@@ -267,6 +267,7 @@ function DeviceSheet({ device: d, data, reload, onClose, cmd }) {
           <Btn kind="light" h={40} icon={<Zap size={14} />} onClick={() => cmd(d, 'identify')}>Identify</Btn>
           <Btn kind="light" h={40} icon={<RotateCw size={14} />} onClick={() => cmd(d, 'reload')}>Reload</Btn>
           <Btn kind="light" h={40} icon={<Download size={14} />} onClick={() => cmd(d, 'updateApp')} title="Downloads the newest app build; staff tap Update on the screen">Update app</Btn>
+          <Btn kind="light" h={40} onClick={() => cmd(d, 'appSettings')} title="Opens the app’s settings on the screen: kiosk lock, auto-start">App settings</Btn>
         </div>
       </Section>
 
