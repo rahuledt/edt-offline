@@ -12,7 +12,7 @@ import { syncCache } from '../../lib/mediaCache.js';
 import { Clip, creditOf } from '../media.jsx';
 import { resolveAppearance } from '../../lib/appearance.js';
 
-const PORTRAIT_MS = 14000;
+const PORTRAIT_MS = 60000; // a new portrait stays a minute unless something new is chosen on the tablet
 const HAIR_MS = 22000;
 const BOOTH_STATUS_TIMEOUT_MS = 90000;
 
@@ -64,17 +64,19 @@ export default function TvScreen({ bundle, bus, reportStatus, setBusy }) {
         const hero = p.video ? library.find((v) => v.id === p.video.id) || { ...p.video, productIds: [p.id] } : null;
         const vid = hero || p.videoIds.map((id) => library.find((v) => v.id === id)).find((v) => v && !isPortraitVideo(v)) || library.find((v) => v.id === p.videoIds[0]);
         setTake({ kind: 'product', product: p, video: vid || null, until: t + config.productSeconds * 1000, key: t });
+        setFresh(null); // something new chosen on the tablet replaces the portrait
         break;
       }
       case 'closeProduct': setTake((k) => (k?.kind === 'product' ? null : k)); break;
       case 'playVideo': {
         const v = library.find((x) => x.id === c.videoId);
         if (v && on.videos) setTake({ kind: 'video', video: v, product: productById.get(v.productIds[0]) || null, until: t + 5 * 60000, key: t });
+        setFresh(null); // something new chosen on the tablet replaces the portrait
         break;
       }
       case 'stopVideo': setTake((k) => (k?.kind === 'video' ? null : k)); break;
-      case 'hairRoutine': if (on.hair && c.routine) setTake({ kind: 'hair', routine: c.routine, until: t + HAIR_MS, key: t }); break;
-      case 'boothStatus': setBooth({ state: c.state || 'idle', at: t }); break;
+      case 'hairRoutine': if (on.hair && c.routine) { setTake({ kind: 'hair', routine: c.routine, until: t + HAIR_MS, key: t }); setFresh(null); } break;
+      case 'boothStatus': setBooth({ state: c.state || 'idle', at: t }); if (c.state && c.state !== 'idle') setFresh(null); break;
       case 'portrait': {
         const p = { id: c.id, url: c.url, ts: c.ts || t };
         setPortraits((cur) => (cur.some((x) => x.id === p.id) ? cur : [...cur, p].slice(-40)));
@@ -312,9 +314,6 @@ function PortraitReveal({ portrait }) {
   return (
     <div style={{ position: 'absolute', inset: 0 }}>
       <img src={portrait.url} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', animation: 'edt-reveal 1.2s cubic-bezier(.2,.7,.2,1)' }} />
-      <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 6, background: C.or }} />
-      <div style={{ position: 'absolute', left: 96, top: 96 }}><Bar h={52}>Just painted</Bar></div>
-      <div style={{ position: 'absolute', left: 96, bottom: 96 }}><Data color={C.wh} size={16}>Painted at the counter</Data></div>
     </div>
   );
 }
