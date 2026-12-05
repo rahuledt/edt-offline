@@ -261,13 +261,14 @@ function DeviceSheet({ device: d, data, reload, onClose, cmd }) {
           <Field label="Store" style={{ flex: '1 1 220px' }}><Select value={storeId} onChange={(e) => setStoreId(e.target.value)}><option value="">No store</option>{data.stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
         </div>
         <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
-          <Status ts={d.last_seen} status={d.status} /><Data size={11}>{`App ${d.app_version || '—'}`}</Data>{d.status?.owner != null && <Data size={11} color={d.status.owner ? undefined : C.clay}>{d.status.owner ? 'Silent updates: on' : 'Updates need taps on the tablet'}</Data>}<Data size={11}>{`ID ${d.id.slice(0, 8)}`}</Data>
+          <Status ts={d.last_seen} status={d.status} /><Data size={11}>{`App ${d.app_version || '—'}`}</Data>{d.status?.owner != null && <Data size={11} color={d.status.owner ? undefined : C.clay}>{d.status.owner ? 'Silent updates: on' : 'Updates need taps on the tablet'}</Data>}{d.status?.kiosk != null && <Data size={11}>{d.status.kiosk ? 'Kiosk lock: on' : 'Kiosk lock: off'}</Data>}<Data size={11}>{`ID ${d.id.slice(0, 8)}`}</Data>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Btn kind="light" h={40} icon={<Zap size={14} />} onClick={() => cmd(d, 'identify')}>Identify</Btn>
           <Btn kind="light" h={40} icon={<RotateCw size={14} />} onClick={() => cmd(d, 'reload')}>Reload</Btn>
           <Btn kind="light" h={40} icon={<Download size={14} />} onClick={() => cmd(d, 'updateApp')} title="Downloads the newest app build; staff tap Update on the screen">Update app</Btn>
           <Btn kind="light" h={40} onClick={() => cmd(d, 'appSettings')} title="Opens the app’s settings on the screen: kiosk lock, auto-start">App settings</Btn>
+          {d.role === 'tablet' && d.status?.kiosk != null && <Btn kind="light" h={40} onClick={() => cmd(d, d.status.kiosk ? 'kioskOff' : 'kioskOn')} title="Locks the tablet to the EDT app, or gives back the normal tablet">{d.status.kiosk ? 'Turn kiosk lock off' : 'Turn kiosk lock on'}</Btn>}
           {d.status?.owner && <Btn kind="light" h={40} onClick={() => { if (window.confirm(`Release ${d.name || 'this screen'}? Silent updates and the kiosk lock stop until it is set up again with the laptop and cable.`)) cmd(d, 'releaseDevice'); }} title="Gives up device owner. Only needed to remove the app or hand the tablet back">Release device</Btn>}
         </div>
       </Section>

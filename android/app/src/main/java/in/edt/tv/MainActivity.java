@@ -302,6 +302,12 @@ public class MainActivity extends Activity {
         /** Only from a dashboard command: gives up device owner (silent updates, kiosk). */
         @JavascriptInterface public void releaseDevice() { runOnUiThread(MainActivity.this::releaseDevice); }
         @JavascriptInterface public boolean isKiosk() { return inKiosk(); }
+        /** Dashboard command: kiosk lock on or off, same as the settings switch. */
+        @JavascriptInterface public void setKiosk(boolean on) { runOnUiThread(() -> {
+            prefs.edit().putBoolean("kiosk", on).apply();
+            if (on) enterKiosk(); else exitKiosk();
+            Toast.makeText(MainActivity.this, on ? "Kiosk lock on" : "Kiosk lock off", Toast.LENGTH_SHORT).show();
+        }); }
         @JavascriptInterface public int appVersionCode() { return BuildConfig.VERSION_CODE; }
         @JavascriptInterface public boolean isDeviceOwner() { return isOwner(); }
         /** Opens a page of our online store over the app (only that site; other links are blocked). */

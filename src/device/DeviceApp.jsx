@@ -39,6 +39,7 @@ function bleInfo() {
 function scopeInfo() {
   let owner = {};
   try { if (window.EDTApp?.isDeviceOwner) owner = { owner: Boolean(window.EDTApp.isDeviceOwner()) }; } catch { /* older app */ }
+  try { if (window.EDTApp?.isKiosk) owner = { ...owner, kiosk: Boolean(window.EDTApp.isKiosk()) }; } catch { /* older app */ }
   try { return { ...owner, ...(window.EDTApp?.scopeDebug ? { scope: JSON.parse(window.EDTApp.scopeDebug()), ...(window.__edtHeatDebug ? { heat: window.__edtHeatDebug } : {}) } : {}) }; } catch { return owner; }
 }
 
@@ -131,6 +132,8 @@ export default function DeviceApp() {
       if (c.type === 'scanLights') window.EDTApp?.bleScan?.();
       if (c.type === 'appSettings') window.EDTApp?.openSettings?.();
       if (c.type === 'releaseDevice') window.EDTApp?.releaseDevice?.();
+      if (c.type === 'kioskOn') window.EDTApp?.setKiosk?.(true);
+      if (c.type === 'kioskOff') window.EDTApp?.setKiosk?.(false);
       if (c.type === 'flashLight' && c.light) flashLight(c.light);
       if (c.type === 'lightLook' && c.light) showLook(c.light);
       if (c.type === 'identify') { setIdentify(true); clearTimeout(t); t = setTimeout(() => setIdentify(false), 10000); }
