@@ -89,6 +89,7 @@ public class MainActivity extends Activity {
         watchNetwork();
         // As device owner the app locks itself in by default; otherwise only if staff turned it on.
         if (prefs.getBoolean("kiosk", isOwner())) handler.postDelayed(this::enterKiosk, 1500);
+        else if (isOwner()) exitKiosk();   // undo a home-screen lock left over from an older build
     }
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -240,7 +241,8 @@ public class MainActivity extends Activity {
                 IntentFilter home = new IntentFilter(Intent.ACTION_MAIN);
                 home.addCategory(Intent.CATEGORY_HOME);
                 home.addCategory(Intent.CATEGORY_DEFAULT);
-                d.addPersistentPreferredActivity(a, home, new ComponentName(this, MainActivity.class));
+                setKioskHome(true);
+                d.addPersistentPreferredActivity(a, home, new ComponentName(getPackageName(), getPackageName() + ".KioskHome"));
             } catch (Exception ignored) { }
         }
         try { startLockTask(); } catch (Exception e) {
@@ -259,7 +261,21 @@ public class MainActivity extends Activity {
                 d.clearPackagePersistentPreferredActivities(a, getPackageName());
             } catch (Exception ignored) { }
         }
+        setKioskHome(false);
+        showSystemUi();
     }
+
+    /** Turns the app's home-screen role on (kiosk) or off (tablet's own launcher back). */
+    private void setKioskHome(boolean on) {
+        try {
+            getPackageManager().setComponentEnabledSetting(
+                    new ComponentName(getPackageName(), getPackageName() + ".KioskHome"),
+                    on ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED : PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP);
+        } catch (Exception ignored) { }
+    }
+
+    private boolean kioskWanted() { return getSharedPreferences("edt", MODE_PRIVATE).getBoolean("kiosk", isOwner()); }
 
     private boolean inKiosk() {
         ActivityManager am = getSystemService(ActivityManager.class);
@@ -404,7 +420,17 @@ public class MainActivity extends Activity {
         return super.dispatchTouchEvent(ev);
     }
 
+    private void showSystemUi() {
+        if (isTablet()) web.setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+    }
+
+    private boolean isTablet() {
+        return (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_TYPE_MASK) != android.content.res.Configuration.UI_MODE_TYPE_TELEVISION;
+    }
+
     private void hideSystemUi() {
+        // Tablets with the kiosk lock off keep Android's bars so staff can go Home.
+        if (isTablet() && !kioskWanted()) { showSystemUi(); return; }
         web.setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
                 | View.SYSTEM_UI_FLAG_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION

@@ -61,13 +61,21 @@
                 <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
             </intent-filter>
             <meta-data android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" android:resource="@xml/usb_camera" />
-            <!-- As device owner, the app is also the home screen, so Home brings people back here. -->
+        </activity>
+
+        <!-- Home screen role, switched on only while the kiosk lock is on, so
+             with the lock off the tablet's own home screen comes back. -->
+        <activity-alias
+            android:name=".KioskHome"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-        </activity>
+        </activity-alias>
 
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>
