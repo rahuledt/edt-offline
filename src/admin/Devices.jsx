@@ -173,7 +173,7 @@ function LightsSection({ d, cfg, set, products, cmd }) {
           <div style={{ flex: '1 1 150px', minWidth: 0 }}><Text size={15} lh={1.25}>{r.name || 'Light'}</Text><Data size={10}>{r.address.slice(-5)}</Data></div>
           <Btn kind="light" h={40} icon={<Zap size={14} />} onClick={() => cmd(d, 'flashLight', { light: { address: r.address, name: r.name } })}>Flash</Btn>
           <Select style={{ flex: '1 1 180px' }} value={r.productId || ''} onChange={(e) => assign(r, e.target.value)}>
-            <option value="">Not used</option>{products.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
+            <option value="">Not used</option>{products.map((p) => <option key={p.id} value={p.id}>{ptitle(p)}</option>)}
           </Select>
         </div>
       ))}
