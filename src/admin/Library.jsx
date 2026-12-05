@@ -222,8 +222,17 @@ function InstagramSheet({ products, onClose, onDone }) {
   };
   React.useEffect(() => { load(kind); }, [kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const items = state.items || [];
-  const fresh = items.filter((i) => !i.imported);
+  const all = state.items || [];
+  const fresh = all.filter((i) => !i.imported);
+  // With hundreds of reels: filter by product and hide ones already in the library.
+  const [prodF, setProdF] = useState('all');
+  const [hideIn, setHideIn] = useState(true);
+  const items = all.filter((i) => (!hideIn || !i.imported) && (prodF === 'all' || (prodF === 'none' ? !i.productIds.length : i.productIds.includes(prodF))));
+  const usedProducts = [...new Set(all.flatMap((i) => i.productIds))].map((id) => productById.get(id)).filter(Boolean);
+  const shownFresh = items.filter((i) => !i.imported);
+  const allPicked = shownFresh.length > 0 && shownFresh.every((i) => pick.has(i.id));
+  const toggleAll = () => setPick((m) => { const n = new Map(m); if (allPicked) shownFresh.forEach((i) => n.delete(i.id)); else shownFresh.forEach((i) => n.set(i.id, i.productIds)); return n; });
+  const when = (iso) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' }) : '');
   const run = async () => {
     const list = items.filter((i) => pick.has(i.id));
     let ok = 0; const errs = [];
@@ -239,7 +248,7 @@ function InstagramSheet({ products, onClose, onDone }) {
   const needsAck = kind === 'tagged' && pick.size > 0;
 
   return (
-    <Sheet title={state.connected === false ? 'Connect Instagram.' : state.loading || state.error ? 'Instagram' : `${fresh.length} new reel${fresh.length === 1 ? '' : 's'}.`} eyebrow="Import from Instagram" onClose={onClose} width={880}
+    <Sheet title={state.connected === false ? 'Connect Instagram.' : state.loading || state.error ? 'Instagram' : `${all.length} reels · ${fresh.length} new.`} eyebrow="Import from Instagram" onClose={onClose} width={880}
       footer={state.connected !== false && <>
         <Data size={11} style={{ marginRight: 'auto' }}>{progress || `${pick.size} selected · copied into the library`}</Data>
         <Btn kind="light" onClick={onClose}>Cancel</Btn>
@@ -256,9 +265,19 @@ function InstagramSheet({ products, onClose, onDone }) {
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'flex', gap: 6 }}><Chip on={kind === 'own'} onClick={() => setKind('own')}>Our posts</Chip><Chip on={kind === 'tagged'} onClick={() => setKind('tagged')}>Tagged @edt.world</Chip></div>
-          {state.loading && <Data>Loading reels…</Data>}
+          {!state.loading && all.length > 0 && (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              <Chip on={prodF === 'all'} onClick={() => setProdF('all')}>{`All · ${hideIn ? fresh.length : all.length}`}</Chip>
+              {usedProducts.map((p) => <Chip key={p.id} on={prodF === p.id} onClick={() => setProdF(p.id)}>{ptitle(p).split(' ').slice(0, 2).join(' ')}</Chip>)}
+              <Chip on={prodF === 'none'} onClick={() => setProdF('none')}>No product</Chip>
+              <span style={{ flex: 1 }} />
+              <Chip on={hideIn} onClick={() => setHideIn((v) => !v)}>{`Hide ${all.length - fresh.length} already in library`}</Chip>
+              <Btn kind="light" h={36} onClick={toggleAll} disabled={!shownFresh.length}>{allPicked ? 'Clear these' : `Select these ${shownFresh.length}`}</Btn>
+            </div>
+          )}
+          {state.loading && <Data>Loading all reels… this can take a few seconds</Data>}
           {state.error && <Notice tone="error">{state.error}</Notice>}
-          {!state.loading && !items.length && !state.error && <Text color={C.clay}>No reels here.</Text>}
+          {!state.loading && !items.length && !state.error && <Text color={C.clay}>{all.length ? 'No reels match this filter.' : 'No reels here.'}</Text>}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 12 }}>
             {items.map((it) => {
               const on = pick.has(it.id);
@@ -270,7 +289,7 @@ function InstagramSheet({ products, onClose, onDone }) {
                     {it.thumb && <img src={it.thumb} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
                     <span style={{ position: 'absolute', left: 8, top: 8, width: 22, height: 22, background: on ? C.ch : 'rgba(255,255,255,.9)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{(on || it.imported) && <Check size={14} color={on ? C.wh : C.ch} />}</span>
                   </button>
-                  <Data size={10} color={C.ch}>{it.imported ? 'In library' : `@${it.username || 'instagram'}`}</Data>
+                  <Data size={10} color={C.ch}>{it.imported ? 'In library' : when(it.at)}</Data>
                   <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>{tags.slice(0, 2).map((p) => <Tag key={p.id} cat={catOf(p)} h={18}>{ptitle(p).split(' ')[0]}</Tag>)}</div>
                 </div>
               );

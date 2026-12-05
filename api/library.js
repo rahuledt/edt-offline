@@ -89,21 +89,32 @@ async function copyToStorage(url, path, contentType) {
 }
 
 // ---------- Instagram ----------
-async function instagramList({ kind = 'own', after }) {
+// All reels, not just the first page: walks Instagram's pages (100 posts each)
+// until the end, up to 1,500 posts.
+async function instagramList({ kind = 'own' }) {
   if (!IG_TOKEN) return { connected: false, items: [] };
   const edge = kind === 'tagged' ? 'tags' : 'media';
-  const u = new URL(`${await instagramBase()}/${edge}`);
-  u.searchParams.set('fields', IG_FIELDS);
-  u.searchParams.set('limit', '40');
-  u.searchParams.set('access_token', IG_TOKEN);
-  if (after) u.searchParams.set('after', String(after));
-  const r = await fetch(u);
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) {
-    if (kind === 'tagged') throw new HttpError(400, 'Instagram doesn’t share reels that tag @edt.world with this kind of connection. Use “Our posts”, or upload those reels.');
-    throw new HttpError(502, `Instagram: ${data?.error?.message || r.status}`);
+  const base = await instagramBase();
+  const posts = [];
+  let after = null;
+  for (let page = 0; page < 15; page++) {
+    const u = new URL(`${base}/${edge}`);
+    u.searchParams.set('fields', IG_FIELDS);
+    u.searchParams.set('limit', '100');
+    u.searchParams.set('access_token', IG_TOKEN);
+    if (after) u.searchParams.set('after', after);
+    const r = await fetch(u);
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      if (kind === 'tagged') throw new HttpError(400, 'Instagram doesn’t share reels that tag @edt.world with this kind of connection. Use “Our posts”, or upload those reels.');
+      if (posts.length) break; // keep what we already have
+      throw new HttpError(502, `Instagram: ${data?.error?.message || r.status}`);
+    }
+    posts.push(...(data.data || []));
+    after = data.paging?.cursors?.after;
+    if (!data.paging?.next || !after) break;
   }
-  const videos = (data.data || []).filter((m) => m.media_type === 'VIDEO' && m.media_url);
+  const videos = posts.filter((m) => m.media_type === 'VIDEO' && m.media_url);
   const known = await knownIds(videos.map((m) => `ig-${m.id}`));
   const items = [];
   for (const m of videos) {
@@ -113,7 +124,7 @@ async function instagramList({ kind = 'own', after }) {
       imported: known.has(`ig-${m.id}`), productIds: await guessProducts(m.caption),
     });
   }
-  return { connected: true, items, after: data.paging?.cursors?.after || null, hasMore: Boolean(data.paging?.next) };
+  return { connected: true, items, posts: posts.length };
 }
 
 async function importInstagram({ item, productIds }) {
