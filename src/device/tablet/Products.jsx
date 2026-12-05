@@ -92,7 +92,8 @@ export function ProductGrid({ products, library, tv, go, openProduct, category }
 
 // ---------- detail (T04) ----------
 export function ProductDetail({ product: p, library, tv, go, clearTv, config, showWeb, sendToPhone, products = [] }) {
-  const [img, setImg] = useState(p.images[0] || p.image);
+  const pics = [p.cutout, ...p.images].filter(Boolean);
+  const [img, setImg] = useState(pics[0] || p.image);
   const [tab, setTab] = useState('overview');
   const [report, setReport] = useState(null);
   const openReport = (r) => { track('report', { productId: p.id }); setReport(r); };
@@ -106,11 +107,12 @@ export function ProductDetail({ product: p, library, tv, go, clearTv, config, sh
   const compare = p.compareAt && p.compareAt > p.price ? formatPrice(p.compareAt) : null;
   return (
     <div style={{ position: 'absolute', inset: 0 }}>
-      <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: '48%', background: C.star }}>
-        <Img key={img} src={sized(img, 1200)} fit="contain" style={{ position: 'absolute', inset: '80px 32px 110px', background: 'transparent' }} />
-        {p.images.length > 1 && (
+      <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: '48%', background: C.wh, borderRight: `1px solid ${C.line}` }}>
+        <Img key={img} src={sized(img, 1200)} fit="contain" pos={img === p.cutout ? 'center bottom' : 'center'} style={{ position: 'absolute', inset: '80px 40px 112px', background: 'transparent' }} />
+        {img === p.cutout && <div style={{ position: 'absolute', left: 40, right: 40, bottom: 111, height: 1, background: C.line }} />}
+        {pics.length > 1 && (
           <div className="edt-scroll" style={{ position: 'absolute', left: 24, right: 24, bottom: 24, display: 'flex', gap: 10 }}>
-            {p.images.map((u) => (
+            {pics.map((u) => (
               <button key={u} type="button" onClick={() => setImg(u)} className="edt-press" style={{ width: 64, height: 64, flex: 'none', padding: 0, border: 0, outline: u === img ? `2px solid ${C.ch}` : `1px solid ${C.line}`, outlineOffset: -1, background: C.wh, cursor: 'pointer' }}>
                 <Img src={sized(u, 160)} fit="contain" style={{ width: '100%', height: '100%', background: C.wh }} />
               </button>
@@ -118,9 +120,9 @@ export function ProductDetail({ product: p, library, tv, go, clearTv, config, sh
           </div>
         )}
       </div>
-      <TopBar tv={tv} left={<div style={{ background: C.star, paddingRight: 10 }}><Back label="Products" onClick={() => { clearTv(); go('products'); }} /></div>} />
+      <TopBar tv={tv} left={<div style={{ background: C.wh, paddingRight: 10 }}><Back label="Products" onClick={() => { clearTv(); go('products'); }} /></div>} />
       <div className="edt-in" style={{ position: 'absolute', left: 'calc(48% + 48px)', right: 32, top: 96, bottom: 32, display: 'flex', flexDirection: 'column', gap: 18 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Tag cat={p.category}>{shortName(p).split(' ')[0]}</Tag>{p.tagline && <Data>{p.tagline}</Data>}</div>
+        {p.tagline && <Data>{p.tagline}</Data>}
         <Display size={p.title.length > 28 ? 44 : 56}>{shortName(p)}</Display>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 14 }}>
           <Text size={28} lh={1}>{formatPrice(p.price)}</Text>
