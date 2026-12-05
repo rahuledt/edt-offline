@@ -90,4 +90,93 @@ new = """    frame->dwFrameIntervalStep = DW_TO_INT(&block[34]);
     frame->intervals = calloc(block[25] + 1, sizeof(frame->intervals[0]));"""
 assert s.count(old) == 1, 'device.c frame parser has changed'
 p.write_text(s.replace(old, new, 1))
+
+# 4) Say what happens once video is running: how much data arrives, how many USB packets
+#    are bad, how many whole frames come out, and whether the picture decoder accepts them.
+p = jni / 'libuvc/src/stream.c'
+s = p.read_text()
+def once(old, new, what):
+    global s
+    assert s.count(old) == 1, what + ' has changed'
+    s = s.replace(old, new, 1)
+once("""void _uvc_swap_buffers(uvc_stream_handle_t *strmh) {
+    uint8_t *tmp_buf;
+""", """static struct { long transfers, bad_transfers, pkts, bad_pkts, bytes, err_bit, frames, last_frame, last_bad; time_t said; } edt_stat;
+static void edt_say(void) {
+    time_t now = time(NULL);
+    if (now - edt_stat.said < 2) return;
+    edt_stat.said = now;
+    __android_log_print(ANDROID_LOG_ERROR, "libuvc", "EDT stream: transfers %ld (bad %ld, last status %ld) packets %ld (bad %ld) bytes %ld errbit %ld frames %ld last frame %ld bytes",
+        edt_stat.transfers, edt_stat.bad_transfers, edt_stat.last_bad, edt_stat.pkts, edt_stat.bad_pkts, edt_stat.bytes, edt_stat.err_bit, edt_stat.frames, edt_stat.last_frame);
+}
+
+void _uvc_swap_buffers(uvc_stream_handle_t *strmh) {
+    uint8_t *tmp_buf;
+    edt_stat.frames++; edt_stat.last_frame = (long) strmh->got_bytes;
+""", 'swap_buffers')
+once("""        if (header_info & UVC_STREAM_ERR) {
+            UVC_DEBUG("bad packet: error bit set");
+            return;
+        }
+""", """        if (header_info & UVC_STREAM_ERR) {
+            UVC_DEBUG("bad packet: error bit set");
+            edt_stat.err_bit++;
+            return;
+        }
+""", 'payload error bit')
+once("""    int resubmit = 1;
+
+    switch (transfer->status) {
+        case LIBUSB_TRANSFER_COMPLETED:
+""", """    int resubmit = 1;
+
+    edt_stat.transfers++;
+    if (transfer->status != LIBUSB_TRANSFER_COMPLETED) { edt_stat.bad_transfers++; edt_stat.last_bad = transfer->status; }
+    edt_say();
+
+    switch (transfer->status) {
+        case LIBUSB_TRANSFER_COMPLETED:
+""", 'stream callback')
+once("""                    if (pkt->status != 0) {
+                        UVC_DEBUG("bad packet (isochronous transfer); status: %d", pkt->status);
+                        continue;
+                    }
+""", """                    edt_stat.pkts++;
+                    if (pkt->status != 0) {
+                        UVC_DEBUG("bad packet (isochronous transfer); status: %d", pkt->status);
+                        edt_stat.bad_pkts++; edt_stat.last_bad = 100 + pkt->status;
+                        continue;
+                    }
+                    edt_stat.bytes += pkt->actual_length;
+""", 'iso packet loop')
+once("""        if (ret != UVC_SUCCESS) {
+            UVC_DEBUG("libusb_set_interface_alt_setting failed");
+            goto fail;
+        }
+""", """        __android_log_print(ANDROID_LOG_ERROR, "libuvc", "EDT start: altsetting %d, %zu bytes per packet, %zu packets per transfer, set result %d, frame max %u",
+            altsetting->bAlternateSetting, endpoint_bytes_per_packet, packets_per_transfer, (int) ret, (unsigned) ctrl->dwMaxVideoFrameSize);
+        memset(&edt_stat, 0, sizeof(edt_stat));
+        if (ret != UVC_SUCCESS) {
+            UVC_DEBUG("libusb_set_interface_alt_setting failed");
+            goto fail;
+        }
+""", 'alt setting')
+once("""        ret = libusb_submit_transfer(strmh->transfers[transfer_id]);
+        if (ret != UVC_SUCCESS) {
+            UVC_DEBUG("libusb_submit_transfer failed: %d", ret);
+""", """        ret = libusb_submit_transfer(strmh->transfers[transfer_id]);
+        if (ret != UVC_SUCCESS) {
+            __android_log_print(ANDROID_LOG_ERROR, "libuvc", "EDT start: submitting transfer %d failed: %d", transfer_id, (int) ret);
+            UVC_DEBUG("libusb_submit_transfer failed: %d", ret);
+""", 'submit transfer')
+if '#include <time.h>' not in s: s = s.replace('#include <android/log.h>', '#include <android/log.h>\n#include <time.h>', 1)
+p.write_text(s)
+
+p = jni / 'UVCCamera/UVCPreview.cpp'
+s = p.read_text()
+once("""                    result = uvc_mjpeg2rgbx_tj(frame_mjpeg, frame);   // MJPEG => yuyv
+""", """                    result = uvc_mjpeg2rgbx_tj(frame_mjpeg, frame);   // MJPEG => yuyv
+                    { static int edt_n = 0; if (edt_n++ % 30 == 0) LOGE("EDT decode: frame %d, %d bytes in, result %d", edt_n, (int) frame_mjpeg->data_bytes, (int) result); }
+""", 'mjpeg decode')
+p.write_text(s)
 print('patched')

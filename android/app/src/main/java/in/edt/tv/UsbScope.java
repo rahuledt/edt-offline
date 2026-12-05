@@ -347,7 +347,7 @@ final class UsbScope {
             rd.close();
             pr.destroy();
             if (seenLines.size() > 4000) seenLines.clear();
-            for (int i = Math.max(0, fresh.size() - 5); i < fresh.size(); i++) { String m = fresh.get(i); b.append(" | ").append(m.length() > 120 ? m.substring(0, 120) : m); }
+            for (int i = Math.max(0, fresh.size() - 6); i < fresh.size(); i++) { String m = fresh.get(i); b.append(" | ").append(m.length() > 230 ? m.substring(0, 230) : m); }
         } catch (Throwable t) {
             b.append(" | logcat failed");
         }
