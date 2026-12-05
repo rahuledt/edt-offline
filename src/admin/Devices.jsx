@@ -6,7 +6,7 @@ import { C, MONO, Data, Text, Btn, Eyebrow, Toggle, Chip } from '../ui/kit.jsx';
 import { withTvDefaults, withTabletDefaults } from '../lib/displayDefaults.js';
 import { PageHead, Field, Input, Select, Sheet, Status, Notice, Segmented, Empty } from './dui.jsx';
 import { adminApi, must, notifyDevices } from './api.js';
-import { isLight, effectCount } from '../lib/lights.js';
+import { isLight, effectCount, defaultOrder } from '../lib/lights.js';
 
 const ptitle = (p) => p.title || p.sh_title || 'Untitled';
 
@@ -162,7 +162,7 @@ function LightsSection({ d, cfg, set, products, cmd }) {
   };
   // Every change keeps the light in the list, in its place.
   const patch = (row, change) => {
-    const next = { address: row.address, name: row.name, productId: row.productId || '', mode: row.mode || 'color', color: row.color || '#FFFFFF', effect: row.effect || 1, speed: row.speed ?? 50, ...change };
+    const next = { address: row.address, name: row.name, productId: row.productId || '', mode: row.mode || 'color', color: row.color || '#FFFFFF', effect: row.effect || 1, speed: row.speed ?? 50, order: row.order || defaultOrder(row.name), ...change };
     set({ lights: lights.some((l) => l.address === row.address) ? lights.map((l) => (l.address === row.address ? next : l)) : [...lights, next] });
     return next;
   };
@@ -193,6 +193,9 @@ function LightsSection({ d, cfg, set, products, cmd }) {
                 ))}
                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 6 }}><Data size={10}>Any colour</Data>
                   <input type="color" value={r.color || '#FFFFFF'} onChange={(e) => look(r, { mode: 'color', color: e.target.value.toUpperCase() })} style={{ width: 40, height: 30, padding: 0, border: `1px solid ${C.line}`, background: 'none', cursor: 'pointer' }} />
+                </label>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 6 }} title="If the strip shows a different colour from the one you tap, try another order"><Data size={10}>Wrong colour? Order</Data>
+                  <Select style={{ width: 92 }} value={r.order || defaultOrder(r.name)} onChange={(e) => look(r, { order: e.target.value })}>{['RGB', 'BGR', 'GRB', 'GBR', 'RBG', 'BRG'].map((o) => <option key={o} value={o}>{o}</option>)}</Select>
                 </label>
               </div>
             ) : (

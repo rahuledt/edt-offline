@@ -34,11 +34,16 @@ export const lightsSupported = () => Boolean(app());
 export const effectCount = (name) => kindOf(name)?.effects || 0;
 
 const looks = new Map();   // address → look last sent
-const lookKey = (l) => (l.mode === 'effect' ? `e${l.effect || 1}s${l.speed ?? 50}` : l.color ? `c${l.color}` : '');
+const lookKey = (l) => (l.mode === 'effect' ? `e${l.effect || 1}s${l.speed ?? 50}` : l.color ? `c${l.color}${l.order || ''}` : '');
+// Strips are wired differently: the three colour bytes go out in the order the strip expects.
+export const defaultOrder = (name) => (/^MELK/i.test(name || '') ? 'BGR' : 'RGB');
 function lookFrames(k, l) {
   if (l.mode === 'effect' && k.effects) return [k.effect(Math.max(1, Math.min(k.effects, l.effect || 1))), k.speed(l.speed ?? 50)];
   const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(l.color || '');
-  return m ? [k.color(parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16))] : [];
+  if (!m) return [];
+  const v = { R: parseInt(m[1], 16), G: parseInt(m[2], 16), B: parseInt(m[3], 16) };
+  const o = /^[RGB]{3}$/.test(l.order || '') ? l.order : defaultOrder(l.name);
+  return [k.color(v[o[0]], v[o[1]], v[o[2]])];
 }
 
 const greeted = new Set(); // lights that have had their hello this app start
