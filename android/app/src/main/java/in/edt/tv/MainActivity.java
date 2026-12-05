@@ -64,6 +64,7 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private UsbScope scope; // USB trichoscope for the SUKI hair test
+    private BleLights lights; // Bluetooth LED strips under the products
     private SharedPreferences prefs;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private long lastBack = 0;
@@ -109,6 +110,7 @@ public class MainActivity extends Activity {
 
         web.addJavascriptInterface(new Bridge(), "EDTApp");
         scope = new UsbScope(this, web);
+        lights = new BleLights(this, web);
         scope.start();
 
         web.setWebChromeClient(new WebChromeClient() {
@@ -167,6 +169,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        if (code == BleLights.REQ) { if (lights != null) lights.onPermission(); return; }
         if (code == LOCATION_REQ) {
             boolean ok = false;
             for (int r : results) if (r == PackageManager.PERMISSION_GRANTED) ok = true;
@@ -282,6 +285,9 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void closeWeb() { runOnUiThread(MainActivity.this::closePage); }
         // USB trichoscope (see UsbScope)
+        @JavascriptInterface public String bleStatus() { return lights == null ? "{}" : lights.status(); }
+        @JavascriptInterface public void bleScan() { if (lights != null) lights.scan(); }
+        @JavascriptInterface public void bleWrite(String address, String uuid, String frames) { if (lights != null) lights.write(address, uuid, frames); }
         @JavascriptInterface public String scopeStatus() { return scope == null ? "{\"state\":\"none\"}" : scope.status(); }
         @JavascriptInterface public void scopeStream(boolean on) { if (scope != null) scope.stream(on); }
         @JavascriptInterface public String scopeCapture() { return scope == null ? "" : scope.capture(); }

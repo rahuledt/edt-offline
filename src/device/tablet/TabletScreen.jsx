@@ -3,6 +3,7 @@
 // test / anime portrait. Tapping a product or "Play on TV" drives the
 // linked TV. Back to the attract loop after a quiet minute.
 // ============================================================
+import { fadeLight, lightsSupported } from '../../lib/lights.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Camera, LayoutGrid, Monitor, MonitorOff, Clapperboard, ScanSearch, Thermometer } from 'lucide-react';
 import { C, MONO, Wordmark, Badge, Eyebrow, Data, Display, Text, Bar, Tag, Dot, Img, KitStyle } from '../../ui/kit.jsx';
@@ -114,6 +115,15 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
   }, [attract.videos, products]);
 
   const productById = useMemo(() => new Map(applyOffers(bundle.allProducts || bundle.products || [], live).map((p) => [p.id, p])), [bundle.allProducts, bundle.products, live]);
+  // Bluetooth lights under the products: the open product's light glows up, the rest stay dim.
+  const litId = route.view === 'product' ? route.product?.id : null;
+  const lightsKey = JSON.stringify([config.lights, config.lightIdle, config.lightActive]);
+  useEffect(() => {
+    const list = (config.lights || []).filter((l) => l.address && l.productId);
+    if (!list.length || !lightsSupported()) return;
+    for (const l of list) fadeLight(l, l.productId === litId ? (config.lightActive ?? 100) : (config.lightIdle ?? 10));
+  }, [litId, lightsKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const openProduct = (p) => { showOnTv(p); track('product', { productId: p.id }); go('product', { product: productById.get(p.id) || p }); };
 
   // Insights: a visit starts with the first touch after the welcome/start

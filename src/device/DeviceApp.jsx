@@ -5,6 +5,7 @@
 // 3. Listens for live changes; heartbeats every minute; works offline
 //    from its last settings.
 // ============================================================
+import { flashLight } from '../lib/lights.js';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { EdtBadge } from '../lib/EdtBadge.jsx';
 import { PinPad } from './tablet/Staff.jsx';
@@ -30,6 +31,11 @@ const native = () => (typeof window !== 'undefined' ? window.EDTApp : null);
 const appVersion = () => { try { return native()?.appVersion?.() || `web-${BUILD_ID}`; } catch { return `web-${BUILD_ID}`; } };
 
 // USB scope details (state, frames, last steps) for remote fixing.
+// Bluetooth lights: what the app found and how its links are doing, for the dashboard.
+if (typeof window !== 'undefined') window.__edtBle = (s) => { window.__edtBleInfo = s; window.__edtBeat?.(); };
+function bleInfo() {
+  try { const a = window.EDTApp; if (!a?.bleStatus) return {}; const s = window.__edtBleInfo || JSON.parse(a.bleStatus()); return s.found?.length || s.links?.length || s.log?.length ? { ble: s } : {}; } catch { return {}; }
+}
 function scopeInfo() {
   try { return window.EDTApp?.scopeDebug ? { scope: JSON.parse(window.EDTApp.scopeDebug()), ...(window.__edtHeatDebug ? { heat: window.__edtHeatDebug } : {}) } : {}; } catch { return {}; }
 }
@@ -120,6 +126,8 @@ export default function DeviceApp() {
       const c = e.detail || {};
       if (c.type === 'reload') window.location.reload();
       if (c.type === 'updateApp') installApp();
+      if (c.type === 'scanLights') window.EDTApp?.bleScan?.();
+      if (c.type === 'flashLight' && c.light) flashLight(c.light);
       if (c.type === 'identify') { setIdentify(true); clearTimeout(t); t = setTimeout(() => setIdentify(false), 10000); }
     };
     bus.addEventListener('cmd', on);
@@ -131,7 +139,7 @@ export default function DeviceApp() {
     if (!identity) return;
     const beat = async () => {
       try {
-        const r = await deviceApi('heartbeat', identity, { status: { ...statusRef.current, build: BUILD_ID, ...scopeInfo() }, appVersion: appVersion() });
+        const r = await deviceApi('heartbeat', identity, { status: { ...statusRef.current, build: BUILD_ID, ...scopeInfo(), ...bleInfo() }, appVersion: appVersion() });
         setNetError('');
         if (r.rev && r.rev !== bundleRef.current?.rev) fetchBundle();
       } catch (e) {
@@ -146,7 +154,7 @@ export default function DeviceApp() {
     // switched off (Android pauses the app then), and check in again on return.
     window.__edtBeat = beat;
     const vis = () => {
-      if (document.visibilityState === 'hidden') deviceApi('heartbeat', identity, { status: { ...statusRef.current, build: BUILD_ID, away: true, ...scopeInfo() }, appVersion: appVersion() }).catch(() => {});
+      if (document.visibilityState === 'hidden') deviceApi('heartbeat', identity, { status: { ...statusRef.current, build: BUILD_ID, away: true, ...scopeInfo(), ...bleInfo() }, appVersion: appVersion() }).catch(() => {});
       else beat();
     };
     window.addEventListener('online', online);

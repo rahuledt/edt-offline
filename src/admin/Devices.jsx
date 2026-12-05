@@ -6,6 +6,7 @@ import { C, MONO, Data, Text, Btn, Eyebrow, Toggle, Chip } from '../ui/kit.jsx';
 import { withTvDefaults, withTabletDefaults } from '../lib/displayDefaults.js';
 import { PageHead, Field, Input, Select, Sheet, Status, Notice, Segmented, Empty } from './dui.jsx';
 import { adminApi, must, notifyDevices } from './api.js';
+import { isLight } from '../lib/lights.js';
 
 const ptitle = (p) => p.title || p.sh_title || 'Untitled';
 
@@ -23,8 +24,8 @@ export default function Devices({ data, reload }) {
     return [...byStore.values(), none].filter((g) => g.devices.length || g.store.id);
   }, [data.devices, data.stores]);
 
-  const cmd = async (d, type) => {
-    try { await adminApi('command', { deviceId: d.id, cmd: { type } }); say(`Sent to ${d.name}`); } catch (e) { say(e.message); }
+  const cmd = async (d, type, extra = {}) => {
+    try { await adminApi('command', { deviceId: d.id, cmd: { ...extra, type } }); say(`Sent to ${d.name}`); } catch (e) { say(e.message); }
   };
 
   return (
@@ -134,6 +135,58 @@ const SwitchRow = ({ label, sub, on, onChange }) => (
   </div>
 );
 
+// Bluetooth LED strips under the products: find them from the tablet, say which product each one sits under.
+function LightsSection({ d, cfg, set, products, cmd }) {
+  const [found, setFound] = useState(() => (d.status?.ble?.found || []).filter((f) => isLight(f.name)));
+  const [looking, setLooking] = useState(false);
+  const [note, setNote] = useState('');
+  const lights = cfg.lights || [];
+  const rows = [...lights, ...found.filter((f) => !lights.some((l) => l.address === f.address)).map((f) => ({ address: f.address, name: f.name, productId: '' }))];
+  const find = async () => {
+    setLooking(true); setNote('');
+    await cmd(d, 'scanLights');
+    await new Promise((r) => { setTimeout(r, 11000); });
+    try {
+      const { data: row } = await supabase.from('devices').select('status').eq('id', d.id).single();
+      const b = row?.status?.ble;
+      const got = (b?.found || []).filter((f) => isLight(f.name));
+      setFound(got);
+      setNote(!b ? 'The tablet didn’t answer. Open the EDT Offline app on it (version 1.0.16 or newer) and try again.'
+        : b.allowed === false ? 'On the tablet, tap Allow when it asks about nearby devices, then try again.'
+          : b.on === false ? 'Bluetooth is off on the tablet. Turn it on and try again.'
+            : got.length ? '' : `No lights found (${(b.found || []).length} other Bluetooth devices nearby). Switch the lights on, close the Magic Lantern app on your phone, and try again.`);
+    } catch (e) { setNote(e.message); }
+    setLooking(false);
+  };
+  const assign = (row, productId) => {
+    const rest = lights.filter((l) => l.address !== row.address);
+    set({ lights: productId ? [...rest, { address: row.address, name: row.name, productId }] : rest });
+  };
+  const levels = (list, value, key) => (
+    <Select value={value} onChange={(e) => set({ [key]: Number(e.target.value) })}>{list.map((v) => <option key={v} value={v}>{v === 0 ? 'Off' : `${v}%`}</option>)}</Select>
+  );
+  return (
+    <Section title="Lights under the products">
+      <Text size={13} color={C.clay}>Bluetooth LED strips. When a product is opened on this tablet, its light goes bright; the others stay dim. One strip is one light, so each product needs its own strip.</Text>
+      {rows.map((r) => (
+        <div key={r.address} style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ flex: '1 1 150px', minWidth: 0 }}><Text size={15} lh={1.25}>{r.name || 'Light'}</Text><Data size={10}>{r.address.slice(-5)}</Data></div>
+          <Btn kind="light" h={40} icon={<Zap size={14} />} onClick={() => cmd(d, 'flashLight', { light: { address: r.address, name: r.name } })}>Flash</Btn>
+          <Select style={{ flex: '1 1 180px' }} value={r.productId || ''} onChange={(e) => assign(r, e.target.value)}>
+            <option value="">Not used</option>{products.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
+          </Select>
+        </div>
+      ))}
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        <Btn kind="light" h={40} disabled={looking} onClick={find}>{looking ? 'Looking… about 10 seconds' : rows.length ? 'Look again' : 'Find lights'}</Btn>
+        <Field label="Other products’ lights" style={{ flex: '1 1 140px' }}>{levels([0, 5, 10, 20, 30], cfg.lightIdle ?? 10, 'lightIdle')}</Field>
+        <Field label="Open product’s light" style={{ flex: '1 1 140px' }}>{levels([50, 75, 100], cfg.lightActive ?? 100, 'lightActive')}</Field>
+      </div>
+      {note && <Text size={13} color={C.clay}>{note}</Text>}
+    </Section>
+  );
+}
+
 function DeviceSheet({ device: d, data, reload, onClose, cmd }) {
   const isTv = d.role === 'tv';
   const [name, setName] = useState(d.name || '');
@@ -201,6 +254,7 @@ function DeviceSheet({ device: d, data, reload, onClose, cmd }) {
             </Field>
             <Text size={13} color={C.clay}>This tablet’s own wallpapers and headlines: Look &amp; text → pick this tablet.</Text>
           </Section>
+          <LightsSection d={d} cfg={cfg} set={set} products={products} cmd={cmd} />
           <Section title="Attract loop & TV">
             <Field label="When nobody is using the tablet, play">{loopSelect(cfg.attractLoopId, (v) => set({ attractLoopId: v }))}</Field>
             <Field label="Linked TV"><Select value={linked} onChange={(e) => setLinked(e.target.value)}><option value="">No TV</option>{tvs.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></Field>

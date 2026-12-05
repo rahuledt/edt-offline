@@ -24,6 +24,9 @@ export const TABLET_DEFAULTS = {
   sendToTv: true,           // opening a product plays it on the linked TV
   hairOnTv: true,           // show the hair routine (never names or photos) on the TV
   feature: null,
+  lights: [],               // Bluetooth LED strips: [{ address, name, productId }]
+  lightIdle: 10,            // brightness (%) while a light's product isn't open
+  lightActive: 100,         // brightness (%) while it is
 };
 
 // Older devices were set up with mode 'video' / 'slides' and apps: 'catalog' | 'booth' | 'both'.
