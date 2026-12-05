@@ -1,12 +1,12 @@
 // D06/D07 · Stores & screens — pair devices, set up each tablet and TV.
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Plus, Monitor, Tablet, Zap, RotateCw, Trash2, Download, X } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient.js';
 import { C, MONO, Data, Text, Btn, Eyebrow, Toggle, Chip } from '../ui/kit.jsx';
 import { withTvDefaults, withTabletDefaults } from '../lib/displayDefaults.js';
 import { PageHead, Field, Input, Select, Sheet, Status, Notice, Segmented, Empty } from './dui.jsx';
 import { adminApi, must, notifyDevices } from './api.js';
-import { isLight } from '../lib/lights.js';
+import { isLight, effectCount } from '../lib/lights.js';
 
 const ptitle = (p) => p.title || p.sh_title || 'Untitled';
 
@@ -135,6 +135,8 @@ const SwitchRow = ({ label, sub, on, onChange }) => (
   </div>
 );
 
+const LIGHT_COLOURS = [['#FFFFFF', 'White'], ['#FFB46B', 'Warm white'], ['#FF0000', 'Red'], ['#FF5A00', 'Orange'], ['#FFD000', 'Yellow'], ['#D9F23A', 'Lime'], ['#00FF00', 'Green'], ['#00FFFF', 'Cyan'], ['#0000FF', 'Blue'], ['#8A2BE2', 'Purple'], ['#FF2D95', 'Pink']];
+
 // Bluetooth LED strips under the products: find them from the tablet, say which product each one sits under.
 function LightsSection({ d, cfg, set, products, cmd }) {
   const [found, setFound] = useState(() => (d.status?.ble?.found || []).filter((f) => isLight(f.name)));
@@ -158,16 +160,22 @@ function LightsSection({ d, cfg, set, products, cmd }) {
     } catch (e) { setNote(e.message); }
     setLooking(false);
   };
-  const assign = (row, productId) => {
-    const rest = lights.filter((l) => l.address !== row.address);
-    set({ lights: productId ? [...rest, { address: row.address, name: row.name, productId }] : rest });
+  // Every change keeps the light in the list, in its place.
+  const patch = (row, change) => {
+    const next = { address: row.address, name: row.name, productId: row.productId || '', mode: row.mode || 'color', color: row.color || '#FFFFFF', effect: row.effect || 1, speed: row.speed ?? 50, ...change };
+    set({ lights: lights.some((l) => l.address === row.address) ? lights.map((l) => (l.address === row.address ? next : l)) : [...lights, next] });
+    return next;
   };
+  const assign = (row, productId) => patch(row, { productId });
+  // Change the look and show it on the strip straight away.
+  const sendLater = useRef(null);
+  const look = (row, change) => { const next = patch(row, change); clearTimeout(sendLater.current); sendLater.current = setTimeout(() => cmd(d, 'lightLook', { light: next }), 250); };
   const levels = (list, value, key) => (
     <Select value={value} onChange={(e) => set({ [key]: Number(e.target.value) })}>{list.map((v) => <option key={v} value={v}>{v === 0 ? 'Off' : `${v}%`}</option>)}</Select>
   );
   return (
     <Section title="Lights under the products">
-      <Text size={13} color={C.clay}>Bluetooth LED strips. When a product is opened on this tablet, its light goes bright; the others stay dim. One strip is one light, so each product needs its own strip.</Text>
+      <Text size={13} color={C.clay}>Bluetooth LED strips. When a product is opened on this tablet, its light goes bright; the others stay dim. One strip is one light, so each product needs its own strip. Colour and effect changes show on the strip straight away; press Save to keep them.</Text>
       {rows.map((r) => (
         <div key={r.address} style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 150px', minWidth: 0 }}><Text size={15} lh={1.25}>{r.name || 'Light'}</Text><Data size={10}>{r.address.slice(-5)}</Data></div>
@@ -175,6 +183,28 @@ function LightsSection({ d, cfg, set, products, cmd }) {
           <Select style={{ flex: '1 1 180px' }} value={r.productId || ''} onChange={(e) => assign(r, e.target.value)}>
             <option value="">Not used</option>{products.map((p) => <option key={p.id} value={p.id}>{ptitle(p)}</option>)}
           </Select>
+          <div style={{ flex: '1 1 100%', display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', paddingBottom: 12, borderBottom: `1px solid ${C.line}` }}>
+            {effectCount(r.name) > 0 && <Segmented value={r.mode || 'color'} onChange={(v) => look(r, { mode: v })} options={[['color', 'One colour'], ['effect', 'Moving effect']]} />}
+            {(r.mode || 'color') === 'color' || !effectCount(r.name) ? (
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                {LIGHT_COLOURS.map(([hex, label]) => (
+                  <button key={hex} type="button" title={label} aria-label={label} onClick={() => look(r, { mode: 'color', color: hex })}
+                    style={{ width: 30, height: 30, borderRadius: '50%', background: hex, cursor: 'pointer', border: `1px solid ${C.line}`, outline: (r.color || '#FFFFFF').toUpperCase() === hex ? `2px solid ${C.ch}` : 'none', outlineOffset: 2 }} />
+                ))}
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 6 }}><Data size={10}>Any colour</Data>
+                  <input type="color" value={r.color || '#FFFFFF'} onChange={(e) => look(r, { mode: 'color', color: e.target.value.toUpperCase() })} style={{ width: 40, height: 30, padding: 0, border: `1px solid ${C.line}`, background: 'none', cursor: 'pointer' }} />
+                </label>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <Btn kind="light" h={36} onClick={() => look(r, { effect: Math.max(1, (r.effect || 1) - 1) })}>−</Btn>
+                <Data size={12}>{`Effect ${r.effect || 1} of ${effectCount(r.name)}`}</Data>
+                <Btn kind="light" h={36} onClick={() => look(r, { effect: Math.min(effectCount(r.name), (r.effect || 1) + 1) })}>+</Btn>
+                <Input type="number" min={1} max={effectCount(r.name)} value={r.effect || 1} style={{ width: 84 }} onChange={(e) => look(r, { effect: Math.max(1, Math.min(effectCount(r.name), Number(e.target.value) || 1)) })} />
+                <Select style={{ width: 120 }} value={r.speed ?? 50} onChange={(e) => look(r, { speed: Number(e.target.value) })}>{[[15, 'Slow'], [50, 'Medium'], [90, 'Fast']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
+              </div>
+            )}
+          </div>
         </div>
       ))}
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>

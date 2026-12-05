@@ -5,7 +5,7 @@
 // 3. Listens for live changes; heartbeats every minute; works offline
 //    from its last settings.
 // ============================================================
-import { flashLight } from '../lib/lights.js';
+import { flashLight, showLook } from '../lib/lights.js';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { EdtBadge } from '../lib/EdtBadge.jsx';
 import { PinPad } from './tablet/Staff.jsx';
@@ -128,6 +128,7 @@ export default function DeviceApp() {
       if (c.type === 'updateApp') installApp();
       if (c.type === 'scanLights') window.EDTApp?.bleScan?.();
       if (c.type === 'flashLight' && c.light) flashLight(c.light);
+      if (c.type === 'lightLook' && c.light) showLook(c.light);
       if (c.type === 'identify') { setIdentify(true); clearTimeout(t); t = setTimeout(() => setIdentify(false), 10000); }
     };
     bus.addEventListener('cmd', on);
