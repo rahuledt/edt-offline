@@ -4,13 +4,14 @@
 // linked TV. Back to the attract loop after a quiet minute.
 // ============================================================
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Camera, LayoutGrid, Monitor, MonitorOff, Clapperboard, ScanSearch } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Camera, LayoutGrid, Monitor, MonitorOff, Clapperboard, ScanSearch, Thermometer } from 'lucide-react';
 import { C, MONO, Wordmark, Badge, Eyebrow, Data, Display, Text, Bar, Tag, Dot, Img, KitStyle } from '../../ui/kit.jsx';
 import { withTabletDefaults, loopVideos, featureActive, sized, isPortraitVideo } from '../../lib/displayDefaults.js';
 import { syncCache } from '../../lib/mediaCache.js';
 import { Clip } from '../media.jsx';
 import { ProductGrid, ProductDetail, ProductVideos, Watch } from './Products.jsx';
 import HairTest from './HairTest.jsx';
+import HeatTest from './HeatTest.jsx';
 import Booth from './Booth.jsx';
 import StaffPanel from './Staff.jsx';
 import Attendance from './Attendance.jsx';
@@ -101,7 +102,7 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
 
   useEffect(() => {
     reportStatus({ view: route.view, product: route.product?.title || null, linkedTv: tv?.name || null });
-    setBusy(busyFlow || route.view === 'hair' || route.view === 'booth');
+    setBusy(busyFlow || route.view === 'hair' || route.view === 'booth' || route.view === 'heat');
   }, [route, tv, busyFlow, reportStatus, setBusy]);
 
   // ---------- attract loop ----------
@@ -160,6 +161,7 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
     case 'watch': body = <Watch {...ctx} filter={route.filter || 'all'} start={route.video} />; break;
     case 'hair': body = <HairTest {...ctx} api={api} setBusyFlow={setBusyFlow} />; break;
     case 'booth': body = <Booth {...ctx} api={api} setBusyFlow={setBusyFlow} />; break;
+    case 'heat': body = <HeatTest {...ctx} setBusyFlow={setBusyFlow} />; break;
     default: body = <Home {...ctx} modules={m} featured={featured} />;
   }
 
@@ -249,6 +251,7 @@ export function Home({ modules, go, tv, products, library, store, featured, look
     modules.products && { id: 'products', title: 'Products', sub: `${products.length} on display · prices, details, videos`, icon: LayoutGrid },
     modules.watch && { id: 'watch', title: 'Watch', sub: `${library.length} videos from people who own them`, icon: Clapperboard },
     modules.hair && { id: 'hair', title: 'SUKI hair test', sub: '3 minutes · with the scope', icon: ScanSearch, accent: C.lime },
+    modules.heat && { id: 'heat', title: 'SUKI heat test', sub: 'See the heat on a thermal camera', icon: Thermometer, accent: C.lime },
     modules.booth && { id: 'booth', title: 'Anime portrait', sub: 'Become an EDT illustration', icon: Camera },
   ].filter(Boolean);
   const hero = featured?.image ? sized(featured.image, 1200) : look.wallpapers.home;

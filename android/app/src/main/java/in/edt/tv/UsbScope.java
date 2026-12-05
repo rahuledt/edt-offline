@@ -61,6 +61,10 @@ final class UsbScope {
     private volatile String key = "";
     private volatile int[] current;
     private volatile boolean retrying = false;
+    private volatile boolean raw = false;       // thermal camera: frames go to the page untouched
+    private volatile int vendor = 0;
+    private volatile String descHex = "";
+    private static final int VENDOR_HIKMICRO = 11231;
     private final java.util.ArrayList<int[]> descSizes = new java.util.ArrayList<>(); // {type, w, h} from the camera's descriptors
     private final java.util.ArrayDeque<String> log = new java.util.ArrayDeque<>();
     private android.graphics.SurfaceTexture dummy;
@@ -112,6 +116,8 @@ final class UsbScope {
         note("select " + label(d) + " vid=" + d.getVendorId() + " pid=" + d.getProductId());
         name = label(d);
         key = d.getVendorId() + ":" + d.getProductId();
+        vendor = d.getVendorId();
+        raw = vendor == VENDOR_HIKMICRO;
         attempt = 0;
         state = "asking";
         emit();
@@ -134,11 +140,11 @@ final class UsbScope {
                 retrying = false;
                 note("camera open (way " + attempt + "), formats " + formats + ", sizes: " + describe(got));
                 frameCount = 0;
-                helper.setFrameCallback(frames, UVCCamera.PIXEL_FORMAT_NV21);
+                helper.setFrameCallback(frames, raw ? UVCCamera.PIXEL_FORMAT_RAW : UVCCamera.PIXEL_FORMAT_NV21);
                 if (dummy == null) { dummy = new android.graphics.SurfaceTexture(false); dummy.setDefaultBufferSize(640, 480); }
                 try { helper.addSurface(dummy, false); } catch (Throwable ignored) { }
                 helper.startPreview();
-                helper.setFrameCallback(frames, UVCCamera.PIXEL_FORMAT_NV21);
+                helper.setFrameCallback(frames, raw ? UVCCamera.PIXEL_FORMAT_RAW : UVCCamera.PIXEL_FORMAT_NV21);
                 Size s = helper.getPreviewSize();
                 if (s != null && s.width > 0) { width = s.width; height = s.height; }
                 else if (current != null) { width = current[1]; height = current[2]; }
@@ -173,8 +179,9 @@ final class UsbScope {
         // Sizes the camera itself lists: 1280x720 first (sharp and smooth over USB 2), then bigger, then the rest.
         java.util.ArrayList<int[]> d = new java.util.ArrayList<>();
         for (int[] z : descSizes) { boolean dup = false; for (int[] y : d) if (y[0] == z[0] && y[1] == z[1] && y[2] == z[2]) dup = true; if (!dup) d.add(z); }
-        d.sort((a, b) -> Integer.compare(score(a), score(b)));
-        for (int[] z : d) if (z[1] <= 2048) { w.add(new int[] { z[0], z[1], z[2], 0 }); w.add(new int[] { z[0], z[1], z[2], 128 }); }
+        // A thermal camera: its biggest frame first (that one carries the temperature data).
+        if (raw) d.sort((a, b) -> Integer.compare(b[1] * b[2], a[1] * a[2])); else d.sort((a, b) -> Integer.compare(score(a), score(b)));
+        for (int[] z : d) if (z[1] <= 2048) { w.add(new int[] { z[0], z[1], z[2], 0, z[3] }); w.add(new int[] { z[0], z[1], z[2], 128, z[3] }); }
         w.add(new int[] { 7, 640, 480, 0 });
         w.add(new int[] { 7, 640, 480, 128 });
         w.add(new int[] { 5, 640, 480, 128 });
@@ -197,11 +204,12 @@ final class UsbScope {
         if (k >= all.length) { retrying = false; note("no way of starting gave a picture"); state = "noframes"; emit(); return; }
         int[] w = all[k];
         current = w;
-        note("try way " + k + ": " + (w[0] == 7 ? "MJPEG " : "YUYV ") + w[1] + "x" + w[2] + (w[3] != 0 ? " +bandwidth fix" : ""));
+        note("try way " + k + ": " + (w[0] == 7 ? "MJPEG " : "YUYV ") + w[1] + "x" + w[2] + (w[3] != 0 ? " +bandwidth fix" : "") + (w.length > 4 ? " @" + w[4] : ""));
         try {
+            int f = w.length > 4 ? w[4] : 30;
             java.util.ArrayList<Integer> fps = new java.util.ArrayList<>();
-            fps.add(30);
-            UVCParam param = new UVCParam(new Size(w[0], w[1], w[2], 30, fps), w[3]);
+            fps.add(f);
+            UVCParam param = new UVCParam(new Size(w[0], w[1], w[2], f, fps), w[3]);
             width = w[1]; height = w[2];
             helper.openCamera(param);
             // If the camera never reports back, move on to the next way.
@@ -234,6 +242,9 @@ final class UsbScope {
             if (c == null) return "can't open";
             byte[] r = c.getRawDescriptors();
             if (r == null) return "no descriptors";
+            StringBuilder hx = new StringBuilder();
+            for (int k = 0; k < r.length && k < 1400; k++) hx.append(String.format("%02x", r[k] & 0xff));
+            descHex = hx.toString();
             StringBuilder b = new StringBuilder();
             int cls = -1, sub = -1, alt = 0;
             for (int i = 0; i + 1 < r.length; ) {
@@ -257,7 +268,13 @@ final class UsbScope {
                     else if ((st == 0x05 || st == 0x07 || st == 0x11) && len >= 9) {
                         int w = (r[i + 5] & 0xff) | ((r[i + 6] & 0xff) << 8), h = (r[i + 7] & 0xff) | ((r[i + 8] & 0xff) << 8);
                         b.append(w).append('x').append(h).append(' ');
-                        if (st != 0x11) descSizes.add(new int[] { st, w, h });
+                        int fps = 30;
+                        if (len >= 25) {
+                            long iv = (r[i + 21] & 0xffL) | ((r[i + 22] & 0xffL) << 8) | ((r[i + 23] & 0xffL) << 16) | ((r[i + 24] & 0xffL) << 24);
+                            if (iv > 0) fps = (int) Math.max(1, Math.round(1e7 / iv));
+                            b.append('@').append(fps).append(' ');
+                        }
+                        if (st != 0x11) descSizes.add(new int[] { st, w, h, fps });
                     } else if (st != 0x01 && st != 0x0d) b.append("st").append(Integer.toHexString(st)).append(' ');
                 }
                 i += len;
@@ -278,12 +295,36 @@ final class UsbScope {
         return b.toString().trim();
     }
 
+    // What the camera library itself printed (this app's own system log), for fixing it remotely.
+    private org.json.JSONArray nativeLog() {
+        org.json.JSONArray out = new org.json.JSONArray();
+        try {
+            Process pr = Runtime.getRuntime().exec(new String[] { "logcat", "-d", "-t", "1500", "-v", "tag" });
+            java.io.BufferedReader rd = new java.io.BufferedReader(new java.io.InputStreamReader(pr.getInputStream()));
+            java.util.ArrayDeque<String> keep = new java.util.ArrayDeque<>();
+            java.util.regex.Pattern want = java.util.regex.Pattern.compile("(?i)uvc|libusb|usbfs|USBMonitor|CameraHelper|CameraInternal|negotiate|altsetting|streaming");
+            String line;
+            while ((line = rd.readLine()) != null) {
+                if (!want.matcher(line).find()) continue;
+                keep.addLast(line.length() > 200 ? line.substring(0, 200) : line);
+                while (keep.size() > 45) keep.removeFirst();
+            }
+            rd.close();
+            pr.destroy();
+            for (String l : keep) out.put(l);
+        } catch (Throwable t) {
+            out.put("logcat failed: " + t);
+        }
+        return out;
+    }
+
     String debug() {
         try {
             JSONObject o = new JSONObject(status());
             o.put("frames", frameCount);
             o.put("attempt", attempt);
             o.put("log", new org.json.JSONArray(new java.util.ArrayList<>(log)));
+            if (frameCount == 0 && !"none".equals(state)) { o.put("desc", descHex); o.put("native", nativeLog()); }
             return o.toString();
         } catch (Exception e) {
             return status();
@@ -315,6 +356,24 @@ final class UsbScope {
             note("first frame: " + n + " bytes, preview " + width + "x" + height);
             int[] w = current;
             if (w != null && prefs != null) prefs.edit().putString("way:" + key, w[0] + "," + w[1] + "," + w[2] + "," + w[3]).apply();
+        }
+        if (raw) {
+            // Thermal camera: the page decodes the bytes (picture + temperatures) itself.
+            if (!streaming || encoding) return;
+            long t = SystemClock.uptimeMillis();
+            if (t - lastSent < 230) return;
+            lastSent = t;
+            encoding = true;
+            final int fw = width, fh = height;
+            encoder.execute(() -> {
+                try {
+                    String data = Base64.encodeToString(b, Base64.NO_WRAP);
+                    if (streaming) main.post(() -> web.evaluateJavascript("window.__edtScopeRaw&&window.__edtScopeRaw('" + data + "'," + fw + "," + fh + ")", null));
+                } finally {
+                    encoding = false;
+                }
+            });
+            return;
         }
         // Size from the frame itself, in case the reported size is out of date.
         if (n != width * height * 3 / 2) {
@@ -362,6 +421,8 @@ final class UsbScope {
             o.put("name", name);
             o.put("width", width);
             o.put("height", height);
+            o.put("vendor", vendor);
+            o.put("raw", raw);
             return o.toString();
         } catch (Exception e) {
             return "{\"state\":\"error\"}";

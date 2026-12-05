@@ -31,7 +31,7 @@ const appVersion = () => { try { return native()?.appVersion?.() || `web-${BUILD
 
 // USB scope details (state, frames, last steps) for remote fixing.
 function scopeInfo() {
-  try { return window.EDTApp?.scopeDebug ? { scope: JSON.parse(window.EDTApp.scopeDebug()) } : {}; } catch { return {}; }
+  try { return window.EDTApp?.scopeDebug ? { scope: JSON.parse(window.EDTApp.scopeDebug()), ...(window.__edtHeatDebug ? { heat: window.__edtHeatDebug } : {}) } : {}; } catch { return {}; }
 }
 
 export default function DeviceApp() {

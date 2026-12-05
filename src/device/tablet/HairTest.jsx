@@ -134,7 +134,7 @@ function Scope({ shots, setShots, onBack, onDone, say }) {
   const native = typeof window !== 'undefined' && typeof window.EDTApp?.scopeStatus === 'function' ? window.EDTApp : null;
   const [usb, setUsb] = useState(() => { try { return native ? JSON.parse(native.scopeStatus()) : null; } catch { return null; } });
   const [useUsb, setUseUsb] = useState(true);
-  const usbOn = Boolean(native && usb?.state === 'open' && useUsb);
+  const usbOn = Boolean(native && usb?.state === 'open' && !usb?.raw && useUsb);
   useEffect(() => {
     if (!native) return undefined;
     window.__edtScope = (s) => setUsb(s);

@@ -187,7 +187,7 @@ function DeviceSheet({ device: d, data, reload, onClose, cmd }) {
       {!isTv && (
         <>
           <Section title="Modules">
-            {[['products', 'Products', 'Prices, details, videos'], ['watch', 'Watch', 'Customer videos feed'], ['hair', 'SUKI hair test', 'Needs the scope plugged in'], ['booth', 'Anime portrait', 'Uses the tablet camera']].map(([k, l, s]) => (
+            {[['products', 'Products', 'Prices, details, videos'], ['watch', 'Watch', 'Customer videos feed'], ['hair', 'SUKI hair test', 'Needs the scope plugged in'], ['booth', 'Anime portrait', 'Uses the tablet camera'], ['heat', 'SUKI heat test', 'Needs the thermal camera plugged in']].map(([k, l, s]) => (
               <SwitchRow key={k} label={l} sub={s} on={cfg.modules[k]} onChange={(v) => set({ modules: { ...cfg.modules, [k]: v } })} />
             ))}
           </Section>
@@ -196,7 +196,7 @@ function DeviceSheet({ device: d, data, reload, onClose, cmd }) {
             <Field label={cfg.welcome === false ? 'The tablet opens on' : 'A touch on the welcome screen opens'} hint="Pick one module to make this a dedicated tablet (e.g. a SUKI hair-test station). Visitors can still go back to the menu.">
               <Select value={cfg.startScreen || 'menu'} onChange={(e) => set({ startScreen: e.target.value })}>
                 <option value="menu">The menu (all modules)</option>
-                {[['products', 'Products'], ['watch', 'Watch'], ['hair', 'SUKI hair test'], ['booth', 'Anime portrait']].filter(([k]) => cfg.modules[k]).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                {[['products', 'Products'], ['watch', 'Watch'], ['hair', 'SUKI hair test'], ['booth', 'Anime portrait'], ['heat', 'SUKI heat test']].filter(([k]) => cfg.modules[k]).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </Select>
             </Field>
             <Text size={13} color={C.clay}>This tablet’s own wallpapers and headlines: Look &amp; text → pick this tablet.</Text>
