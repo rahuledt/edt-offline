@@ -63,7 +63,7 @@ assert s.count(old) == 1, 'UVCPreview.cpp preview loop has changed'
 s = s.replace(old, new, 1)
 old = "            if (mFrameCallbackFunc) {\n                callback_frame = get_frame(callbackPixelBytes);"
 assert s.count(old) == 1, 'UVCPreview.cpp callback has changed'
-s = s.replace(old, "            if (mFrameCallbackFunc && !(mPixelFormat == PIXEL_FORMAT_RAW && frameFormatType != UVC_VS_FRAME_MJPEG)) {\n                callback_frame = get_frame(callbackPixelBytes);", 1)
+s = s.replace(old, "            if (mFrameCallbackFunc && mPixelFormat != PIXEL_FORMAT_RAW) {\n                callback_frame = get_frame(callbackPixelBytes);", 1)
 p.write_text(s)
 
 # 3) Trichoscope: it describes its frame rate as a range (min = max = 30 fps) instead of a
@@ -174,9 +174,33 @@ p.write_text(s)
 
 p = jni / 'UVCCamera/UVCPreview.cpp'
 s = p.read_text()
-once("""                    result = uvc_mjpeg2rgbx_tj(frame_mjpeg, frame);   // MJPEG => yuyv
-""", """                    result = uvc_mjpeg2rgbx_tj(frame_mjpeg, frame);   // MJPEG => yuyv
-                    { static int edt_n = 0; if (edt_n++ % 30 == 0) LOGE("EDT decode: frame %d, %d bytes in, result %d", edt_n, (int) frame_mjpeg->data_bytes, (int) result); }
-""", 'mjpeg decode')
+# 5) JPEG cameras (the trichoscope): the library's own decoder rejects this camera's
+#    pictures. In "raw" mode skip it and hand the app each JPEG exactly as the camera
+#    sent it, with its length in the buffer's last four bytes.
+once("""                if (LIKELY(frame_mjpeg)) {
+//                    frame = get_frame(frame_mjpeg->width * frame_mjpeg->height * 2);
+""", """                if (LIKELY(frame_mjpeg) && mPixelFormat == PIXEL_FORMAT_RAW) {
+                    size_t room = callbackPixelBytes;
+                    size_t have = frame_mjpeg->data_bytes;
+                    { static int edt_n = 0; if (edt_n++ % 60 == 0) LOGE("EDT jpeg: frame %d, %d bytes, room %d", edt_n, (int) have, (int) room); }
+                    if (room > 8 && have > 4 && have <= room - 4) {
+                        uvc_frame_t *copy = get_frame(room);
+                        if (copy) {
+                            uint8_t *d = (uint8_t *) copy->data;
+                            memcpy(d, frame_mjpeg->data, have);
+                            d[room - 4] = (uint8_t) (have & 0xff);
+                            d[room - 3] = (uint8_t) ((have >> 8) & 0xff);
+                            d[room - 2] = (uint8_t) ((have >> 16) & 0xff);
+                            d[room - 1] = (uint8_t) ((have >> 24) & 0xff);
+                            copy->width = frame_mjpeg->width;
+                            copy->height = frame_mjpeg->height;
+                            copy->data_bytes = room;
+                            if (!addCaptureFrame(copy)) recycle_frame(copy);
+                        }
+                    }
+                    recycle_frame(frame_mjpeg);
+                } else if (LIKELY(frame_mjpeg)) {
+//                    frame = get_frame(frame_mjpeg->width * frame_mjpeg->height * 2);
+""", 'mjpeg loop')
 p.write_text(s)
 print('patched')

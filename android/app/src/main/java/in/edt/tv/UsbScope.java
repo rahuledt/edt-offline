@@ -60,6 +60,8 @@ final class UsbScope {
     private volatile List<Size> sizes;
     private volatile String key = "";
     private volatile int[] current;
+    private volatile boolean passJpeg = false;
+    private volatile byte[] lastJpeg;
     private volatile boolean retrying = false;
     private volatile boolean raw = false;       // thermal camera: frames go to the page untouched
     private volatile int vendor = 0;
@@ -141,11 +143,13 @@ final class UsbScope {
                 retrying = false;
                 note("camera open (way " + attempt + "), formats " + formats + ", sizes: " + describe(got));
                 frameCount = 0;
-                helper.setFrameCallback(frames, raw ? UVCCamera.PIXEL_FORMAT_RAW : UVCCamera.PIXEL_FORMAT_NV21);
+                // JPEG cameras: take each picture exactly as the camera sends it.
+                passJpeg = !raw && current != null && current[0] == 7;
+                helper.setFrameCallback(frames, raw || passJpeg ? UVCCamera.PIXEL_FORMAT_RAW : UVCCamera.PIXEL_FORMAT_NV21);
                 if (dummy == null) { dummy = new android.graphics.SurfaceTexture(false); dummy.setDefaultBufferSize(640, 480); }
                 try { helper.addSurface(dummy, false); } catch (Throwable ignored) { }
                 helper.startPreview();
-                helper.setFrameCallback(frames, raw ? UVCCamera.PIXEL_FORMAT_RAW : UVCCamera.PIXEL_FORMAT_NV21);
+                helper.setFrameCallback(frames, raw || passJpeg ? UVCCamera.PIXEL_FORMAT_RAW : UVCCamera.PIXEL_FORMAT_NV21);
                 Size s = helper.getPreviewSize();
                 if (s != null && s.width > 0) { width = s.width; height = s.height; }
                 else if (current != null) { width = current[1]; height = current[2]; }
@@ -384,6 +388,7 @@ final class UsbScope {
     private final IFrameCallback frames = this::onFrame;
 
     private void onFrame(java.nio.ByteBuffer buf) {
+        if (passJpeg) { onJpeg(buf); return; }
         int n = buf.remaining();
         byte[] b = new byte[n];
         buf.get(b);
@@ -436,6 +441,46 @@ final class UsbScope {
         });
     }
 
+    // A JPEG camera's frame: the picture, then padding, then the picture's length in the last four bytes.
+    private void onJpeg(java.nio.ByteBuffer buf) {
+        int n = buf.remaining();
+        if (n < 16) return;
+        int at = buf.position();
+        int len = (buf.get(at + n - 4) & 0xff) | ((buf.get(at + n - 3) & 0xff) << 8) | ((buf.get(at + n - 2) & 0xff) << 16) | ((buf.get(at + n - 1) & 0xff) << 24);
+        if (len < 4 || len > n - 4) { if (frameCount++ == 0) note("first frame has no length (" + n + " bytes)"); return; }
+        boolean first = frameCount++ == 0;
+        long now = SystemClock.uptimeMillis();
+        // Keep about 7 a second; the rest are skipped without being copied.
+        if (!first && now - lastSent < 140) return;
+        byte[] b = new byte[len];
+        buf.get(b);
+        if ((b[0] & 0xff) != 0xff || (b[1] & 0xff) != 0xd8) { if (first) note("first frame is not a JPEG: " + Integer.toHexString(b[0] & 0xff) + Integer.toHexString(b[1] & 0xff) + ", " + len + " bytes"); return; }
+        lastSent = now;
+        lastJpeg = b;
+        if (first) {
+            try {
+                android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                o.inJustDecodeBounds = true;
+                android.graphics.BitmapFactory.decodeByteArray(b, 0, len, o);
+                if (o.outWidth > 0) { width = o.outWidth; height = o.outHeight; }
+            } catch (Throwable ignored) { }
+            note("first frame: JPEG " + len + " bytes, " + width + "x" + height);
+            int[] w = current;
+            if (w != null && prefs != null) prefs.edit().putString("way:" + key, w[0] + "," + w[1] + "," + w[2] + "," + w[3]).apply();
+            emit();
+        }
+        if (!streaming || encoding) return;
+        encoding = true;
+        encoder.execute(() -> {
+            try {
+                String jpg = Base64.encodeToString(b, Base64.NO_WRAP);
+                if (streaming) main.post(() -> web.evaluateJavascript("window.__edtScopeFrame&&window.__edtScopeFrame('" + jpg + "')", null));
+            } finally {
+                encoding = false;
+            }
+        });
+    }
+
     private String jpeg(byte[] nv21, int quality) {
         int w = width, h = height;
         if (nv21 == null || w <= 0 || h <= 0 || nv21.length < w * h * 3 / 2) return null;
@@ -469,6 +514,7 @@ final class UsbScope {
 
     /** A sharp JPEG of the newest frame (base64), or "" if there is none. */
     String capture() {
+        if (passJpeg) { byte[] j = lastJpeg; return j == null ? "" : Base64.encodeToString(j, Base64.NO_WRAP); }
         String s = jpeg(last, 92);
         return s == null ? "" : s;
     }
