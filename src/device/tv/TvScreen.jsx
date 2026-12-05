@@ -63,7 +63,9 @@ export default function TvScreen({ bundle, bus, reportStatus, setBusy }) {
         if (!p || !on.product) return;
         const hero = p.video ? library.find((v) => v.id === p.video.id) || { ...p.video, productIds: [p.id] } : null;
         const vid = hero || p.videoIds.map((id) => library.find((v) => v.id === id)).find(Boolean);
-        setTake({ kind: 'product', product: p, video: vid || null, until: t + config.productSeconds * 1000, key: t });
+        // a product's video plays to the end, even when it's longer than the takeover time
+        const secs = Math.max(config.productSeconds, vid?.duration ? Math.ceil(vid.duration) + 2 : 0);
+        setTake({ kind: 'product', product: p, video: vid || null, until: t + secs * 1000, key: t });
         setFresh(null); // something new chosen on the tablet replaces the portrait
         break;
       }
