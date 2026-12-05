@@ -268,6 +268,7 @@ function DeviceSheet({ device: d, data, reload, onClose, cmd }) {
           <Btn kind="light" h={40} icon={<RotateCw size={14} />} onClick={() => cmd(d, 'reload')}>Reload</Btn>
           <Btn kind="light" h={40} icon={<Download size={14} />} onClick={() => cmd(d, 'updateApp')} title="Downloads the newest app build; staff tap Update on the screen">Update app</Btn>
           <Btn kind="light" h={40} onClick={() => cmd(d, 'appSettings')} title="Opens the app’s settings on the screen: kiosk lock, auto-start">App settings</Btn>
+          {d.status?.owner && <Btn kind="light" h={40} onClick={() => { if (window.confirm(`Release ${d.name || 'this screen'}? Silent updates and the kiosk lock stop until it is set up again with the laptop and cable.`)) cmd(d, 'releaseDevice'); }} title="Gives up device owner. Only needed to remove the app or hand the tablet back">Release device</Btn>}
         </div>
       </Section>
 

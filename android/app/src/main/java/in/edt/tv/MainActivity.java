@@ -265,6 +265,13 @@ public class MainActivity extends Activity {
         showSystemUi();
     }
 
+    private void releaseDevice() {
+        prefs.edit().putBoolean("kiosk", false).apply();
+        exitKiosk();
+        try { dpm().clearDeviceOwnerApp(getPackageName()); } catch (Exception ignored) { }
+        Toast.makeText(this, "Released from the dashboard", Toast.LENGTH_LONG).show();
+    }
+
     /** Turns the app's home-screen role on (kiosk) or off (tablet's own launcher back). */
     private void setKioskHome(boolean on) {
         try {
@@ -292,6 +299,8 @@ public class MainActivity extends Activity {
     private class Bridge {
         @JavascriptInterface public String appVersion() { return BuildConfig.VERSION_NAME; }
         @JavascriptInterface public void openSettings() { runOnUiThread(MainActivity.this::showSettings); }
+        /** Only from a dashboard command: gives up device owner (silent updates, kiosk). */
+        @JavascriptInterface public void releaseDevice() { runOnUiThread(MainActivity.this::releaseDevice); }
         @JavascriptInterface public boolean isKiosk() { return inKiosk(); }
         @JavascriptInterface public int appVersionCode() { return BuildConfig.VERSION_CODE; }
         @JavascriptInterface public boolean isDeviceOwner() { return isOwner(); }
@@ -505,20 +514,7 @@ public class MainActivity extends Activity {
                     prefs.edit().putBoolean("kiosk", kiosk.isChecked()).putBoolean("autostart", autostart.isChecked()).apply();
                     if (kiosk.isChecked()) enterKiosk(); else exitKiosk();
                 })
-                .setNeutralButton(isOwner() ? "Release device" : "Reload", (d, w) -> {
-                    if (!isOwner()) { loadApp(); return; }
-                    new AlertDialog.Builder(this)
-                            .setTitle("Release this device?")
-                            .setMessage("Turns off the locked kiosk so the app can be uninstalled or the tablet used normally. Set it up again with adb.")
-                            .setPositiveButton("Release", (d2, w2) -> {
-                                prefs.edit().putBoolean("kiosk", false).apply();
-                                exitKiosk();
-                                try { dpm().clearDeviceOwnerApp(getPackageName()); } catch (Exception ignored) { }
-                                Toast.makeText(this, "Released", Toast.LENGTH_LONG).show();
-                            })
-                            .setNegativeButton("Cancel", null)
-                            .show();
-                })
+                .setNeutralButton("Reload", (d, w) -> loadApp())
                 .setNegativeButton("Cancel", null)
                 .show();
     }
