@@ -25,6 +25,13 @@ async function instagramBase() {
     const id = j?.data?.[0]?.id || j?.data?.[0]?.instagram_account_id;
     if (r.ok && id) return (igBase = `${GRAPH}/${id}`);
   } catch { /* fall through */ }
+  // System-user token: the Instagram account linked to one of the Facebook Pages it can see.
+  try {
+    const r = await fetch(`${GRAPH}/me/accounts?fields=name,instagram_business_account&limit=50&access_token=${encodeURIComponent(IG_TOKEN)}`);
+    const j = await r.json();
+    const id = (j?.data || []).map((pg) => pg.instagram_business_account?.id).find(Boolean);
+    if (r.ok && id) return (igBase = `${GRAPH}/${id}`);
+  } catch { /* fall through */ }
   return (igBase = 'https://graph.instagram.com/v21.0/me');
 }
 const IG_FIELDS = 'id,media_type,media_product_type,media_url,thumbnail_url,permalink,caption,timestamp,username';
