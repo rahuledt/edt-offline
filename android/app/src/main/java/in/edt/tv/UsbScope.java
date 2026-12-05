@@ -174,14 +174,14 @@ final class UsbScope {
     // {frame type (7 MJPEG, 5 YUYV), width, height, quirks (128 = fix USB bandwidth for cheap cameras)}.
     private int[][] ways() {
         java.util.ArrayList<int[]> w = new java.util.ArrayList<>();
-        String saved = prefs == null ? null : prefs.getString("way:" + key, null);
+        String saved = prefs == null ? null : prefs.getString("way2:" + key, null);
         if (saved != null && !raw) {
             String[] p = saved.split(",");
             try { w.add(new int[] { Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2]), Integer.parseInt(p[3]) }); } catch (Exception ignored) { }
         }
         Size best = pickSize(sizes);
         if (best != null && !raw) { w.add(new int[] { best.type, best.width, best.height, 0 }); w.add(new int[] { best.type, best.width, best.height, 128 }); }
-        // Sizes the camera itself lists: 1280x720 first (sharp and smooth over USB 2), then bigger, then the rest.
+        // Sizes the camera itself lists: JPEG 1920x1080 first (sharp and still smooth over USB 2), then the nearest sizes.
         java.util.ArrayList<int[]> d = new java.util.ArrayList<>();
         for (int[] z : descSizes) { boolean dup = false; for (int[] y : d) if (y[0] == z[0] && y[1] == z[1] && y[2] == z[2]) dup = true; if (!dup) d.add(z); }
         // A thermal camera: its biggest frame first (that one carries the temperature data).
@@ -207,7 +207,7 @@ final class UsbScope {
 
     private static int score(int[] z) {
         int area = z[1] * z[2];
-        int ideal = 1280 * 720;
+        int ideal = z[0] == 7 ? 1920 * 1080 : 1280 * 720;
         return Math.abs(area - ideal) + (z[0] == 7 ? 0 : 5_000_000);
     }
 
@@ -377,8 +377,9 @@ final class UsbScope {
         Size best = null;
         for (int pass = 0; pass < 2 && best == null; pass++) {
             for (Size s : sizes) {
-                if (s.width > 1600 || s.height > 1200) continue;
-                if (pass == 0 && s.type != 7) continue; // 7 = MJPEG frames
+                // JPEG frames (type 7) up to 1920x1080: the scope sends them ready-made, so they cost the tablet little.
+                if (pass == 0 && (s.type != 7 || s.width > 1920 || s.height > 1080)) continue;
+                if (pass == 1 && (s.width > 1600 || s.height > 1200)) continue;
                 if (best == null || s.width * s.height > best.width * best.height) best = s;
             }
         }
@@ -396,7 +397,7 @@ final class UsbScope {
         if (frameCount++ == 0) {
             note("first frame: " + n + " bytes, preview " + width + "x" + height);
             int[] w = current;
-            if (w != null && prefs != null) prefs.edit().putString("way:" + key, w[0] + "," + w[1] + "," + w[2] + "," + w[3]).apply();
+            if (w != null && prefs != null) prefs.edit().putString("way2:" + key, w[0] + "," + w[1] + "," + w[2] + "," + w[3]).apply();
         }
         if (raw) {
             // Thermal camera: the page decodes the bytes (picture + temperatures) itself.
@@ -466,7 +467,7 @@ final class UsbScope {
             } catch (Throwable ignored) { }
             note("first frame: JPEG " + len + " bytes, " + width + "x" + height);
             int[] w = current;
-            if (w != null && prefs != null) prefs.edit().putString("way:" + key, w[0] + "," + w[1] + "," + w[2] + "," + w[3]).apply();
+            if (w != null && prefs != null) prefs.edit().putString("way2:" + key, w[0] + "," + w[1] + "," + w[2] + "," + w[3]).apply();
             emit();
         }
         if (!streaming || encoding) return;
