@@ -10,7 +10,7 @@ import { C, MONO, Wordmark, Badge, Eyebrow, Data, Display, Text, Bar, Tag, Dot, 
 import { withTabletDefaults, loopVideos, featureActive, sized, isPortraitVideo, formatPrice } from '../../lib/displayDefaults.js';
 import { syncCache } from '../../lib/mediaCache.js';
 import { Clip } from '../media.jsx';
-import { ProductGrid, ProductDetail, ProductVideos, Watch, ProductPicture } from './Products.jsx';
+import { ProductGrid, ProductDetail, ProductVideos, Watch, ProductPicture, OfferLine } from './Products.jsx';
 import HairTest from './HairTest.jsx';
 import HeatTest from './HeatTest.jsx';
 import Booth from './Booth.jsx';
@@ -286,14 +286,13 @@ export function Home({ modules, go, tv, products, library, store, featured, look
             <button key={p.id} type="button" onClick={() => openProduct(p)} className="edt-press edt-in"
               style={{ animationDelay: `${Math.min(k, 6) * 50}ms`, flex: 'none', width: 260, height: '100%', display: 'flex', flexDirection: 'column', gap: 12, padding: 0, background: 'transparent', border: 0, textAlign: 'left', cursor: 'pointer' }}>
               <ProductPicture product={p} width={560} style={{ width: '100%', flex: 1, minHeight: 0 }}>
-                {featured?.id === p.id && <span style={{ position: 'absolute', left: 0, top: 0 }}><Bar h={24}>Featured today</Bar></span>}
-                {p.offerLabel && <span style={{ position: 'absolute', right: 0, top: 0 }}><Bar h={24}>{p.offerLabel}</Bar></span>}
               </ProductPicture>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
                 <Text size={19} weight={500} lh={1.2} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.title.replace(/\s+[-–|].*$/, '')}</Text>
                 <Text size={15} color={C.clay} lh={1.2} style={{ flex: 'none' }}>{formatPrice(p.price)}</Text>
               </div>
-              <Text size={14} color={C.clay} lh={1.3} style={{ marginTop: -6, minHeight: 18, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.tagline || ' '}</Text>
+              {p.offerLabel ? <div style={{ marginTop: -4 }}><OfferLine product={p} /></div>
+                : <Text size={14} color={C.clay} lh={1.3} style={{ marginTop: -6, minHeight: 18, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.tagline || ' '}</Text>}
             </button>
           ))}
         </div>

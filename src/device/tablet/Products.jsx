@@ -15,6 +15,35 @@ const points = (p) => {
     .filter((s) => s.length > 12 && s.length < 140).slice(0, 4);
 };
 
+// Time left on an offer: "2d 04h", or "03:12:45" on the last day.
+export function useCountdown(endsAt) {
+  const end = endsAt ? Date.parse(endsAt) : NaN;
+  const [now, setNow] = useState(Date.now());
+  const last = Number.isFinite(end) && end - now < 864e5;
+  useEffect(() => {
+    if (!Number.isFinite(end)) return undefined;
+    const t = setInterval(() => setNow(Date.now()), last ? 1000 : 30000);
+    return () => clearInterval(t);
+  }, [end, last]);
+  if (!Number.isFinite(end)) return null;
+  const left = Math.max(0, end - now);
+  const two = (n) => String(n).padStart(2, '0');
+  const d = Math.floor(left / 864e5); const h = Math.floor((left % 864e5) / 36e5); const m = Math.floor((left % 36e5) / 6e4); const sec = Math.floor((left % 6e4) / 1e3);
+  return d > 0 ? `${d}d ${two(h)}h` : `${two(h)}:${two(m)}:${two(sec)}`;
+}
+
+// The offer under a price: its label, and the countdown when the offer has one switched on.
+export function OfferLine({ product: p, size = 11, h = 22 }) {
+  const left = useCountdown(p.offerTimer ? p.offerEndsAt : null);
+  if (!p.offerLabel) return null;
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+      <Bar h={h}>{p.offerLabel}</Bar>
+      {left && <Data color={C.or} size={size} style={{ fontVariantNumeric: 'tabular-nums' }}>{`Ends in ${left}`}</Data>}
+    </div>
+  );
+}
+
 // The product on white: its cut-out standing on a thin floor line, or the main photo when there's no cut-out.
 export function ProductPicture({ product: p, width = 560, style, children }) {
   return (
@@ -43,13 +72,12 @@ export function ProductGrid({ products, library, tv, go, openProduct, category }
               return (
                 <button key={p.id} type="button" onClick={() => openProduct(p)} className="edt-press edt-in"
                   style={{ animationDelay: `${Math.min(k, 8) * 40}ms`, display: 'flex', flexDirection: 'column', gap: 10, textAlign: 'left', background: 'transparent', border: 0, padding: 0, cursor: 'pointer' }}>
-                  <ProductPicture product={p} width={560} style={{ width: '100%', aspectRatio: '1/1' }}>
-                    {p.offerLabel && <span style={{ position: 'absolute', right: 0, top: 0 }}><Bar h={22}>{p.offerLabel}</Bar></span>}
-                  </ProductPicture>
+                  <ProductPicture product={p} width={560} style={{ width: '100%', aspectRatio: '1/1' }} />
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
                     <Text size={17} weight={500} lh={1.2} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{shortName(p)}</Text>
                     <span style={{ display: 'flex', gap: 6, alignItems: 'baseline' }}>{p.offerLabel && <Data size={11} style={{ textDecoration: 'line-through' }}>{formatPrice(p.compareAt)}</Data>}<Data color={p.offerLabel ? C.or : C.ch} size={13}>{formatPrice(p.price)}</Data></span>
                   </div>
+                  <OfferLine product={p} />
                   {p.rating ? <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Stars value={p.rating} size={12} /><Data size={10}>{`${p.rating.toFixed(1)} · ${p.reviewCount}`}</Data></div> : null}
                   {p.tagline && <Text size={13} color={C.clay} lh={1.3}>{p.tagline}</Text>}
                 </button>
@@ -101,7 +129,7 @@ export function ProductDetail({ product: p, library, tv, go, clearTv, config, sh
         </div>
         {(p.offerLabel || p.rating) && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginTop: -6 }}>
-            {p.offerLabel && <Bar h={28}>{till ? `${p.offerLabel} · till ${till}` : p.offerLabel}</Bar>}
+            {p.offerLabel && (p.offerTimer ? <OfferLine product={p} size={12} h={28} /> : <Bar h={28}>{till ? `${p.offerLabel} · till ${till}` : p.offerLabel}</Bar>)}
             {p.rating ? <button type="button" onClick={() => reviews.length && pickTab('reviews')} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: 0, background: 'transparent', border: 0, cursor: reviews.length ? 'pointer' : 'default' }}><Stars value={p.rating} size={16} /><Data color={C.ch} size={12}>{`${p.rating.toFixed(1)} · ${p.reviewCount} reviews`}</Data></button> : null}
           </div>
         )}

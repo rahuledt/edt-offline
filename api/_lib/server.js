@@ -247,7 +247,7 @@ export async function loadOffers(storeId) {
   return rows.filter((o) => !(o.store_ids || []).length || (storeId && o.store_ids.includes(storeId))).map((o) => ({
     id: o.id, kind: o.kind, title: o.title, text: o.text, hasCode: Boolean(o.code), askPhone: o.ask_phone,
     discountType: o.discount_type, discountValue: num(o.discount_value),
-    productIds: o.product_ids || [], startsAt: o.starts_at, endsAt: o.ends_at,
+    productIds: o.product_ids || [], startsAt: o.starts_at, endsAt: o.ends_at, showTimer: Boolean(o.show_timer),
   }));
 }
 

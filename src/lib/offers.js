@@ -21,10 +21,10 @@ export function priceFor(p, live = []) {
     for (const o of live) {
       if (o.kind !== 'price' || !o.discountValue || !forProduct(o, p)) continue;
       const v = o.discountType === 'percent' ? Math.round(base * (1 - o.discountValue / 100)) : Math.max(0, Math.round(base - o.discountValue));
-      if (v < base && (!best || v < best.price)) best = { price: v, label: o.title || 'Store offer', endsAt: o.endsAt };
+      if (v < base && (!best || v < best.price)) best = { price: v, label: o.title || 'Store offer', endsAt: o.endsAt, showTimer: Boolean(o.showTimer && o.endsAt) };
     }
   }
-  if (best) return { price: best.price, was: base, label: best.label, endsAt: best.endsAt };
+  if (best) return { price: best.price, was: base, label: best.label, endsAt: best.endsAt, showTimer: best.showTimer };
   return { price: base, was: p?.compareAt && p.compareAt > base ? p.compareAt : null, label: null };
 }
 
@@ -36,6 +36,6 @@ export function applyOffers(products = [], live = []) {
   if (!live.some((o) => o.kind === 'price')) return products;
   return products.map((p) => {
     const r = priceFor(p, live);
-    return r.label ? { ...p, price: r.price, compareAt: r.was, offerLabel: r.label, offerEndsAt: r.endsAt } : p;
+    return r.label ? { ...p, price: r.price, compareAt: r.was, offerLabel: r.label, offerEndsAt: r.endsAt, offerTimer: r.showTimer } : p;
   });
 }

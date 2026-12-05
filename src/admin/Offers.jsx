@@ -72,7 +72,7 @@ function OfferSheet({ offer: o, data, onClose, reload }) {
     kind: o.kind || 'price', title: o.title || '', text: o.text || '', code: o.code || '', ask_phone: o.ask_phone ?? true,
     discount_type: o.discount_type || 'percent', discount_value: o.discount_value ?? '',
     product_ids: o.product_ids || [], store_ids: o.store_ids || [],
-    starts_at: toLocal(o.starts_at), ends_at: toLocal(o.ends_at), active: o.active ?? true,
+    starts_at: toLocal(o.starts_at), ends_at: toLocal(o.ends_at), active: o.active ?? true, show_timer: o.show_timer ?? false,
   });
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -100,6 +100,7 @@ function OfferSheet({ offer: o, data, onClose, reload }) {
         discount_type: f.kind === 'price' ? f.discount_type : null, discount_value: f.kind === 'price' ? v : null,
         product_ids: f.kind === 'banner' ? [] : f.product_ids, store_ids: f.store_ids,
         starts_at: fromLocal(f.starts_at), ends_at: fromLocal(f.ends_at),
+        show_timer: f.kind === 'price' && Boolean(f.ends_at) && f.show_timer,
       };
       must(o.id ? await supabase.from('offers').update(row).eq('id', o.id) : await supabase.from('offers').insert(row));
       await reload(['offers']); notifyDevices(); onClose();
@@ -146,6 +147,9 @@ function OfferSheet({ offer: o, data, onClose, reload }) {
           <Field label="Starts" hint="Empty = now" style={{ flex: 1 }}><Input type="datetime-local" value={f.starts_at} onChange={set('starts_at')} /></Field>
           <Field label="Ends" hint="Empty = until you turn it off" style={{ flex: 1 }}><Input type="datetime-local" value={f.ends_at} onChange={set('ends_at')} /></Field>
         </div>
+        {f.kind === 'price' && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, opacity: f.ends_at ? 1 : 0.5 }}><div style={{ flex: 1 }}><Text size={15}>Show a countdown</Text><Data size={10}>{f.ends_at ? 'Next to the price on the tablets: “Ends in 2d 04h”' : 'Set an end time first'}</Data></div><Toggle on={Boolean(f.ends_at) && f.show_timer} onChange={(v) => f.ends_at && set('show_timer')(v)} label="Countdown" /></div>
+        )}
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}><div style={{ flex: 1 }}><Text size={15}>On</Text><Data size={10}>Turn off to pause without deleting</Data></div><Toggle on={f.active} onChange={set('active')} label="On" /></div>
 
         <div style={{ padding: 16, background: C.star, display: 'flex', flexDirection: 'column', gap: 8 }}>
