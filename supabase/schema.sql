@@ -361,3 +361,73 @@ alter table public.attendance add column if not exists lat double precision, add
 -- tables: daily_reports (one per promoter per day), leave_requests, promoter_transfers — staff-only RLS
 
 -- v5.1 · a promoter's target for one month (migration promoter_targets_per_month): promoter_targets(promoter_id, month 'YYYY-MM', target_type, target_value)
+
+-- ---------------------------------------------------------------------------
+-- Change history: who changed what in the dashboard (Dashboard → Change history)
+-- Direct edits by a signed-in person are logged by triggers; server actions
+-- (screen commands, Shopify sync) are logged by api/admin.js.
+create table if not exists public.change_log (
+  id bigserial primary key,
+  at timestamptz not null default now(),
+  actor text,
+  table_name text not null,
+  row_id text,
+  row_label text,
+  action text not null,
+  changes jsonb
+);
+create index if not exists change_log_at on public.change_log (at desc);
+create index if not exists change_log_row on public.change_log (table_name, row_id);
+alter table public.change_log enable row level security;
+create policy staff_read on public.change_log for select using ((select is_staff()));
+
+create or replace function public.short_val(v jsonb) returns jsonb language sql immutable as $$
+  select case when v is null then null
+              when length(v::text) > 300 then to_jsonb(left(v::text, 297) || '…')
+              else v end
+$$;
+
+create or replace function public.log_change() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  email text := lower(nullif(coalesce(auth.jwt() ->> 'email', ''), ''));
+  o jsonb := case when tg_op <> 'INSERT' then to_jsonb(old) end;
+  n jsonb := case when tg_op <> 'DELETE' then to_jsonb(new) end;
+  r jsonb := coalesce(n, o);
+  diff jsonb := '{}'::jsonb;
+  k text; sk text;
+  skip text[] := array['updated_at','created_at','last_seen','status','app_version','channel_key','secret_hash','device_secret','booth_key','pair_code','rev'];
+begin
+  if email is null then return null; end if;
+  if tg_op = 'UPDATE' then
+    for k in select jsonb_object_keys(n) loop
+      continue when k = any(skip);
+      if (o -> k) is distinct from (n -> k) then
+        if jsonb_typeof(o -> k) = 'object' and jsonb_typeof(n -> k) = 'object' then
+          for sk in select jsonb_object_keys((o -> k) || (n -> k)) loop
+            if (o -> k -> sk) is distinct from (n -> k -> sk) then
+              diff := diff || jsonb_build_object(k || '.' || sk, jsonb_build_object('from', short_val(o -> k -> sk), 'to', short_val(n -> k -> sk)));
+            end if;
+          end loop;
+        else
+          diff := diff || jsonb_build_object(k, jsonb_build_object('from', short_val(o -> k), 'to', short_val(n -> k)));
+        end if;
+      end if;
+    end loop;
+    if diff = '{}'::jsonb then return null; end if;
+  end if;
+  insert into change_log (actor, table_name, row_id, row_label, action, changes)
+  values (email, tg_table_name, r ->> 'id',
+          coalesce(r ->> 'name', r ->> 'title', r ->> 'label', r ->> 'email', r ->> 'key'),
+          lower(tg_op), case when tg_op = 'UPDATE' then diff end);
+  return null;
+end $$;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['products','offers','loops','media','stores','devices','app_settings','staff','promoters','promoter_targets','promoter_transfers','leave_requests'] loop
+    execute format('drop trigger if exists log_change on public.%I', t);
+    execute format('create trigger log_change after insert or update or delete on public.%I for each row execute function public.log_change()', t);
+  end loop;
+end $$;

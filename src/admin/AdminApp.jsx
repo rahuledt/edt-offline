@@ -4,7 +4,7 @@
 // (promoters use it as a remote).
 // ============================================================
 import React, { useCallback, useEffect, useState } from 'react';
-import { Home, Store, Film, Shuffle, Package, ScanSearch, Camera, LogOut, User, Palette, BarChart3, Tag as TagIcon } from 'lucide-react';
+import { Home, Store, Film, Shuffle, Package, ScanSearch, Camera, LogOut, User, Palette, BarChart3, Tag as TagIcon, History as HistoryIcon } from 'lucide-react';
 import { supabase, supabaseConfigured } from '../lib/supabaseClient.js';
 import { C, MONO, Wordmark, Eyebrow, Data, Display, Text, Btn, Img, KitStyle } from '../ui/kit.jsx';
 import { Field, Input, Notice } from './dui.jsx';
@@ -20,11 +20,12 @@ import Look from './Look.jsx';
 import Team from './Team.jsx';
 import Insights from './Insights.jsx';
 import Offers from './Offers.jsx';
+import History from './History.jsx';
 
 const HIDDEN = ['team']; // not in the menu: open from the bottom of the sidebar
 const NAV = [
   ['overview', 'Overview', Home], ['insights', 'Insights', BarChart3], ['devices', 'Stores & screens', Store], ['library', 'Video library', Film],
-  ['loops', 'Loops', Shuffle], ['products', 'Products', Package], ['offers', 'Offers', TagIcon], ['look', 'Look & text', Palette], ['hair', 'Hair tests', ScanSearch], ['portraits', 'Portraits', Camera],
+  ['loops', 'Loops', Shuffle], ['products', 'Products', Package], ['offers', 'Offers', TagIcon], ['look', 'Look & text', Palette], ['hair', 'Hair tests', ScanSearch], ['portraits', 'Portraits', Camera], ['history', 'Change history', HistoryIcon],
 ];
 
 export default function AdminApp() {
@@ -206,6 +207,7 @@ function Dashboard({ email }) {
             {tab === 'team' && <Team {...props} />}
             {tab === 'insights' && <Insights {...props} />}
             {tab === 'offers' && <Offers {...props} />}
+            {tab === 'history' && <History {...props} />}
           </div>
           </PageGuard>
         )}

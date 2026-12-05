@@ -14,9 +14,50 @@ import { TV_DEFAULTS, TABLET_DEFAULTS } from '../src/lib/displayDefaults.js';
 const SHOP = (process.env.SHOPIFY_STORE_URL || 'https://edtworld.com').replace(/\/+$/, '');
 const ADMIN_COMMANDS = new Set(['identify', 'reload', 'showProduct', 'closeProduct', 'playVideo', 'stopVideo', 'next', 'prev', 'pause', 'play', 'updateApp', 'scanLights', 'flashLight', 'lightLook', 'appSettings', 'releaseDevice', 'kioskOn', 'kioskOff']);
 
+const COMMAND_WORDS = {
+  identify: 'Identify', reload: 'Reload', showProduct: 'Show product', closeProduct: 'Close product', playVideo: 'Play video', stopVideo: 'Stop video',
+  next: 'Next', prev: 'Previous', pause: 'Pause', play: 'Play', updateApp: 'Update app', scanLights: 'Find lights', flashLight: 'Flash light',
+  lightLook: 'Light colour', appSettings: 'Open app settings', releaseDevice: 'Release device', kioskOn: 'Kiosk lock on', kioskOff: 'Kiosk lock off',
+};
+const ACTION_WORDS = { claim: 'Added screen', rotateBoothKey: 'New phone-booth QR', deleteDevice: 'Removed screen', shopifySync: 'Synced from Shopify', syncReviews: 'Synced reviews', savePromoter: 'Saved promoter' };
+
+// Who did what: server actions are logged here; direct dashboard edits are
+// logged by the database itself (change_log triggers).
+async function logAction(staff, body, result) {
+  const sb = db();
+  let action; let table = 'devices'; let rowId = body.deviceId || null; let label = null; let changes = null;
+  if (body.action === 'command') {
+    const t = body.cmd?.type;
+    if (['next', 'prev', 'pause', 'play', 'flashLight', 'lightLook', 'identify', 'scanLights'].includes(t)) return; // everyday remote taps
+    action = COMMAND_WORDS[t] || t;
+  } else if (ACTION_WORDS[body.action]) {
+    action = ACTION_WORDS[body.action];
+    if (body.action === 'claim') { rowId = result?.device?.id || null; label = result?.device?.name || null; }
+    if (body.action === 'shopifySync' || body.action === 'syncReviews') { table = 'products'; rowId = null; changes = result || null; }
+    if (body.action === 'savePromoter') { table = 'promoters'; rowId = result?.id || body.id || null; label = body.name || null; }
+  } else return;
+  if (body._label) label = body._label;
+  if (rowId && !label && table === 'devices') {
+    const { data } = await sb.from('devices').select('name').eq('id', rowId).maybeSingle();
+    label = data?.name || null;
+  }
+  await sb.from('change_log').insert({ actor: staff, table_name: table, row_id: rowId, row_label: label, action, changes });
+}
+
 export default handler(async (req, body) => {
   must(req.method === 'POST', 405, 'POST only');
   const staff = await staffEmail(req);
+  let label = null;
+  if (body.action === 'deleteDevice' && body.deviceId) {
+    const { data } = await db().from('devices').select('name').eq('id', body.deviceId).maybeSingle();
+    label = data?.name || null;
+  }
+  const result = await run(req, body, staff);
+  try { await logAction(staff, label ? { ...body, _label: label } : body, result); } catch { /* the log never blocks the action */ }
+  return result;
+});
+
+async function run(req, body, staff) {
   const sb = db();
 
   switch (body.action) {
@@ -100,7 +141,7 @@ export default handler(async (req, body) => {
 
     default: throw new HttpError(400, 'Unknown action');
   }
-});
+}
 
 const stripHtml = (h) => String(h || '')
   .replace(/<(br|\/p|\/li|\/h\d)[^>]*>/gi, '\n').replace(/<li[^>]*>/gi, '• ')
