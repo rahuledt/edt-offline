@@ -128,10 +128,10 @@ async function importInstagram({ item, productIds }) {
   if (item.thumb) { try { thumb = (await copyToStorage(item.thumb, `library/instagram/${id}.jpg`, 'image/jpeg')).url; } catch { /* optional */ } }
   const tags = Array.isArray(productIds) ? productIds.slice(0, 6) : []; // only products staff picked
   const row = check(await db().from('media').insert({
-    name: (item.caption || `Reel by @${item.username || 'instagram'}`).split('\n')[0].slice(0, 80),
+    name: '', // no title or caption from Instagram: staff name a reel if they want one
     kind: 'video', source: 'instagram', external_id: externalId, url: video.url, storage_path: `library/instagram/${id}.mp4`,
     thumb_url: thumb, size: video.size, credit: item.username ? `@${item.username}` : null,
-    caption: String(item.caption || '').slice(0, 1000), permalink: item.permalink || null,
+    caption: null, permalink: item.permalink || null,
     width: 720, height: 1280, product_ids: tags,
   }).select('id').single(), 'Library');
   return { ok: true, id: row.id };
