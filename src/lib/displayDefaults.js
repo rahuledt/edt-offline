@@ -17,7 +17,8 @@ export const TV_DEFAULTS = {
 export const TABLET_DEFAULTS = {
   attractLoopId: null,      // the video loop when nobody is using the tablet; null = every video
   modules: { products: true, watch: true, hair: true, booth: true, heat: false },
-  welcome: true,             // show the wallpaper / attract screen first; off = open straight on the start screen
+  welcome: true,
+  welcomeStyle: 'video',     // video | videoCard | still | products | offer             // show the wallpaper / attract screen first; off = open straight on the start screen
   startScreen: 'menu',      // what a touch on the attract loop opens: menu | products | watch | hair | booth
   productIds: [],           // [] = every active product
   idleSeconds: 60,          // back to the attract loop after no touches

@@ -279,6 +279,17 @@ function DeviceSheet({ device: d, data, reload, onClose, cmd }) {
           </Section>
           <Section title="Home screen">
             <SwitchRow label="Welcome screen" sub={cfg.welcome === false ? 'Off — the tablet opens straight on the screen below, and goes back to it when idle' : 'Wallpaper and video loop first; a touch opens the screen below'} on={cfg.welcome !== false} onChange={(v) => set({ welcome: v })} />
+            {cfg.welcome !== false && (
+              <Field label="Welcome screen style" hint="Products and Offer use the products’ cut-outs and the running price offer.">
+                <Select value={cfg.welcomeStyle || 'video'} onChange={(e) => set({ welcomeStyle: e.target.value })}>
+                  <option value="video">Video loop</option>
+                  <option value="videoCard">Video loop + product card</option>
+                  <option value="still">Still picture (Look &amp; text → Attract wallpaper)</option>
+                  <option value="products">Product slideshow</option>
+                  <option value="offer">Offer poster with countdown</option>
+                </Select>
+              </Field>
+            )}
             <Field label={cfg.welcome === false ? 'The tablet opens on' : 'A touch on the welcome screen opens'} hint="Pick one module to make this a dedicated tablet (e.g. a SUKI hair-test station). Visitors can still go back to the menu.">
               <Select value={cfg.startScreen || 'menu'} onChange={(e) => set({ startScreen: e.target.value })}>
                 <option value="menu">The menu (all modules)</option>

@@ -6,7 +6,7 @@
 import { fadeLight, lightsSupported } from '../../lib/lights.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Camera, LayoutGrid, Monitor, MonitorOff, Clapperboard, ScanSearch, Thermometer } from 'lucide-react';
-import { C, MONO, Wordmark, Badge, Eyebrow, Data, Display, Text, Bar, Tag, Dot, Img, KitStyle } from '../../ui/kit.jsx';
+import { C, MONO, SANS, Wordmark, Badge, Eyebrow, Data, Display, Text, Bar, Tag, Dot, Img, KitStyle, accentOf } from '../../ui/kit.jsx';
 import { withTabletDefaults, loopVideos, featureActive, sized, isPortraitVideo, formatPrice } from '../../lib/displayDefaults.js';
 import { syncCache } from '../../lib/mediaCache.js';
 import { Clip } from '../media.jsx';
@@ -163,7 +163,7 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
 
   let body;
   switch (route.view) {
-    case 'attract': body = <Attract videos={attract.videos} productById={productById} featured={featured} look={look} banner={banner} onTouch={() => go(startView)} />; break;
+    case 'attract': body = <Attract style={config.welcomeStyle} products={products} videos={attract.videos} productById={productById} featured={featured} look={look} banner={banner} onTouch={() => go(startView)} />; break;
     case 'compare': body = <Compare {...ctx} product={route.product} picks={route.picks} />; break;
     case 'products': body = <ProductGrid {...ctx} category={route.category || 'all'} />; break;
     case 'product': body = <ProductDetail {...ctx} product={route.product} tab={route.tab} />; break;
@@ -191,7 +191,145 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
 }
 
 // ---------- attract loop (T01) ----------
-export function Attract({ videos, productById, featured, look, onTouch, banner }) {
+// The welcome screen, in the style picked for this tablet (Stores & screens → tablet → Welcome screen).
+export function Attract({ style = 'video', products = [], ...rest }) {
+  const withPic = products.filter((p) => p.cutout || p.image);
+  const offerOn = products.find((p) => p.offerLabel);
+  if (style === 'products' && withPic.length) return <AttractProducts products={withPic} {...rest} />;
+  if (style === 'offer' && (offerOn || rest.banner)) return <AttractOffer product={offerOn} {...rest} />;
+  if (style === 'still') return <AttractStill {...rest} />;
+  if (style === 'videoCard' && rest.videos.length) return <AttractVideoCard {...rest} />;
+  return <AttractVideo {...rest} />;
+}
+
+const TouchCta = ({ look, dark = true }) => (
+  <span style={{ ...MONO, display: 'inline-flex', alignItems: 'center', gap: 10, height: 48, padding: '0 18px', background: dark ? C.or : C.ch, color: dark ? C.ch : C.wh, fontSize: 14, fontWeight: 500, textTransform: 'uppercase' }}>
+    {look.texts.attractCta}<ArrowRight size={18} strokeWidth={1.5} />
+  </span>
+);
+const Dashes = ({ n, at, dark = true }) => (
+  <div style={{ display: 'flex', gap: 6 }}>
+    {Array.from({ length: Math.min(n, 8) }, (_, k) => <span key={k} style={{ width: k === at % Math.min(n, 8) ? 28 : 10, height: 3, background: k === at % Math.min(n, 8) ? (dark ? C.wh : C.ch) : (dark ? '#5A5A54' : C.line), transition: 'width .3s' }} />)}
+  </div>
+);
+function useCycle(n, ms) {
+  const [i, setI] = useState(0);
+  useEffect(() => { if (n < 2) return undefined; const t = setInterval(() => setI((x) => (x + 1) % n), ms); return () => clearInterval(t); }, [n, ms]);
+  return n ? i % n : 0;
+}
+
+// 3 · A still picture (Look & text → Attract wallpaper), with the headline.
+function AttractStill({ look, onTouch, banner, featured }) {
+  return (
+    <div onClick={onTouch} style={{ position: 'absolute', inset: 0, background: C.ch, cursor: 'pointer' }}>
+      <Img src={look.wallpapers.attract} style={{ position: 'absolute', inset: 0 }} />
+      <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(19,19,19,.9) 0%, rgba(19,19,19,.15) 50%, rgba(19,19,19,0) 70%)' }} />
+      <div style={{ position: 'absolute', top: 32, left: 32 }}><Wordmark height={20} color={C.wh} /></div>
+      <div style={{ position: 'absolute', left: 32, right: 32, bottom: 36, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 24 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 720 }}>
+          {banner && <OfferBanner offer={banner} dark />}
+          <Display size={64} color={C.wh} style={{ whiteSpace: 'pre-line' }}>{featured ? featured.title : look.texts.attractHeadline}</Display>
+        </div>
+        <TouchCta look={look} />
+      </div>
+    </div>
+  );
+}
+
+// 2 · The video loop with a small card for the product in each video.
+function AttractVideoCard({ videos, productById, look, onTouch }) {
+  const i = useCycle(videos.length, 15000);
+  const v = videos[i];
+  const p = (v?.productIds || []).map((id) => productById.get(id)).find(Boolean);
+  return (
+    <div onClick={onTouch} style={{ position: 'absolute', inset: 0, background: '#000', cursor: 'pointer' }}>
+      {isPortraitVideo(v) && v.thumb && <Img src={v.thumb} style={{ position: 'absolute', inset: -40, filter: 'blur(40px) brightness(.55)', transform: 'scale(1.1)' }} />}
+      <Clip key={v.id} url={v.url} poster={isPortraitVideo(v) ? null : v.thumb} loop muted playing fit={isPortraitVideo(v) ? 'contain' : 'cover'} className="edt-fade" style={{ position: 'absolute', inset: 0, background: 'transparent' }} />
+      <div style={{ position: 'absolute', top: 32, left: 32 }}><Wordmark height={20} color={C.wh} /></div>
+      <div style={{ position: 'absolute', top: 28, right: 32 }}><TouchCta look={look} /></div>
+      {p && (
+        <div key={p.id} className="edt-fade" style={{ position: 'absolute', left: 32, bottom: 32, display: 'flex', alignItems: 'stretch', background: 'rgba(19,19,19,.88)', maxWidth: 640 }}>
+          <div style={{ width: 6, flex: 'none', background: accentOf(p.category) }} />
+          <div style={{ width: 112, height: 112, flex: 'none', position: 'relative', background: C.star }}><Img src={p.cutout || sized(p.image, 300)} fit="contain" style={{ position: 'absolute', inset: p.cutout ? 8 : 0, background: 'transparent' }} /></div>
+          <div style={{ padding: '0 32px 0 22px', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 6, minWidth: 0 }}>
+            <Display size={38} color={C.wh}>{String(p.title || '').replace(/\s+[-–|].*$/, '')}</Display>
+            <Text size={17} color={C.dune} lh={1.3} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{[p.tagline, formatPrice(p.price)].filter(Boolean).join(' · ')}</Text>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// 4 · One product at a time, on white.
+function AttractProducts({ products, look, onTouch }) {
+  const i = useCycle(products.length, 6000);
+  const p = products[i];
+  return (
+    <div onClick={onTouch} style={{ position: 'absolute', inset: 0, background: C.wh, cursor: 'pointer' }}>
+      <div style={{ position: 'absolute', top: 32, left: 32 }}><Wordmark height={20} /></div>
+      <div key={p.id} className="edt-in" style={{ position: 'absolute', right: 40, top: 80, bottom: 80, width: 640 }}>
+        <ProductPicture product={p} width={1200} style={{ position: 'absolute', inset: 0 }} />
+      </div>
+      <div key={`t${p.id}`} className="edt-in" style={{ position: 'absolute', left: 32, top: 200, width: 540, display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <Data>{`${i + 1} of ${products.length} on display`}</Data>
+        <Display size={p.title.length > 14 ? 72 : 110} style={{ lineHeight: 0.92 }}>{String(p.title || '').replace(/\s+[-–|].*$/, '')}</Display>
+        {p.tagline && <Text size={24} color={C.clay} lh={1.3}>{p.tagline}</Text>}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <Text size={34} lh={1.1}>{formatPrice(p.price)}</Text>
+          {p.compareAt > p.price && <Text size={20} color={C.clay} style={{ textDecoration: 'line-through' }}>{formatPrice(p.compareAt)}</Text>}
+          <OfferLine product={p} size={12} h={26} />
+        </div>
+      </div>
+      <div style={{ position: 'absolute', left: 32, right: 32, bottom: 36, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Dashes n={products.length} at={i} dark={false} />
+        <TouchCta look={look} dark={false} />
+      </div>
+    </div>
+  );
+}
+
+// 5 · The running offer as a poster, with a countdown when it has an end time.
+function AttractOffer({ product: p, banner, look, onTouch }) {
+  const left = useCountdownParts(p ? p.offerEndsAt : banner?.endsAt);
+  const name = p ? String(p.title || '').replace(/\s+[-–|].*$/, '') : '';
+  return (
+    <div onClick={onTouch} style={{ position: 'absolute', inset: 0, background: C.or, cursor: 'pointer' }}>
+      <div style={{ position: 'absolute', top: 32, left: 32 }}><Wordmark height={20} /></div>
+      {p && <div style={{ position: 'absolute', right: 20, top: 90, bottom: 120, width: 600 }}><Img src={p.cutout || sized(p.image, 1200)} fit="contain" style={{ position: 'absolute', inset: 0, background: 'transparent' }} /></div>}
+      <div style={{ position: 'absolute', left: 32, top: 150, width: p ? 620 : 1100, display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <Data color={C.ch} size={13}>{p ? `${p.offerLabel} · in store` : (banner.title || 'In store')}</Data>
+        <Display size={p ? 92 : 96} style={{ lineHeight: 0.92, whiteSpace: 'pre-line' }}>{p ? `${name} at\n${formatPrice(p.price)}` : (banner.text || banner.title)}</Display>
+        {p && p.compareAt > p.price && <Text size={24}><span style={{ textDecoration: 'line-through' }}>{formatPrice(p.compareAt)}</span>{` · save ${formatPrice(p.compareAt - p.price)}`}</Text>}
+        {left && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
+            <Data color={C.ch} size={12}>Ends in</Data>
+            <div style={{ display: 'flex', gap: 10 }}>
+              {left.map(([v, u]) => (
+                <div key={u} style={{ width: 96, height: 96, background: C.ch, color: C.wh, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2 }}>
+                  <span style={{ ...SANS, fontWeight: 300, fontSize: 44, lineHeight: 1, letterSpacing: '-0.03em', fontVariantNumeric: 'tabular-nums' }}>{v}</span>
+                  <Data color={C.dune} size={10}>{u}</Data>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+      <div style={{ position: 'absolute', right: 32, bottom: 36 }}><TouchCta look={look} dark={false} /></div>
+    </div>
+  );
+}
+function useCountdownParts(endsAt) {
+  const end = endsAt ? Date.parse(endsAt) : NaN;
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { if (!Number.isFinite(end)) return undefined; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [end]);
+  if (!Number.isFinite(end)) return null;
+  const left = Math.max(0, end - now); const two = (n) => String(n).padStart(2, '0');
+  return [[two(Math.floor(left / 864e5)), 'days'], [two(Math.floor((left % 864e5) / 36e5)), 'hrs'], [two(Math.floor((left % 36e5) / 6e4)), 'min'], [two(Math.floor((left % 6e4) / 1e3)), 'sec']];
+}
+
+// 1 · The video loop: three tall videos side by side, or one at a time.
+function AttractVideo({ videos, productById, featured, look, onTouch, banner }) {
   const [i, setI] = useState(0);
   // Three tall videos side by side when there are at least three portrait
   // videos; otherwise one video at a time, full screen. Never the same video
