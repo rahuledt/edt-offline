@@ -65,7 +65,11 @@ export default function Look({ data, reload }) {
     setTimeout(() => setMsg(null), 4000);
   };
 
-  const sampleProducts = data.products.filter((p) => p.active).slice(0, 8);
+  // Dashboard rows, shaped like the products the tablet gets.
+  const sampleProducts = data.products.filter((p) => p.active).slice(0, 8).map((p) => ({
+    ...p, title: p.title || p.sh_title || 'Product', image: (p.gallery || [])[0] || p.image_url || p.sh_image || null,
+    cutout: p.cutout_url || null, price: Number(p.price ?? p.sh_price) || null, images: [], videoIds: [],
+  }));
   const previewProps = {
     modules: withTabletDefaults(device?.config).modules, go: () => {}, tv: { name: 'Window TV' }, products: sampleProducts,
     library: data.media.filter((m) => m.kind === 'video'), store: store || { name: 'Your store' }, featured: null, look,

@@ -259,7 +259,7 @@ export function Attract({ videos, productById, featured, look, onTouch, banner }
 // Products first: a row of products to tap straight into, the other activities underneath.
 export function Home({ modules, go, tv, products, library, store, featured, look, banner, openProduct }) {
   const acts = [
-    modules.watch && { id: 'watch', title: 'Watch', sub: `${library.length} videos from people who own them`, icon: Clapperboard },
+    modules.watch && { id: 'watch', title: 'Watch', sub: `${(library || []).length} videos from people who own them`, icon: Clapperboard },
     modules.hair && { id: 'hair', title: 'SUKI hair test', sub: '3 minutes · with the scope', icon: ScanSearch, accent: C.lime },
     modules.heat && { id: 'heat', title: 'SUKI heat test', sub: 'See the heat on a thermal camera', icon: Thermometer, accent: C.lime },
     modules.booth && { id: 'booth', title: 'Anime portrait', sub: 'Become an EDT illustration', icon: Camera },
@@ -288,7 +288,7 @@ export function Home({ modules, go, tv, products, library, store, featured, look
               <ProductPicture product={p} width={560} style={{ width: '100%', flex: 1, minHeight: 0 }}>
               </ProductPicture>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
-                <Text size={19} weight={500} lh={1.2} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.title.replace(/\s+[-–|].*$/, '')}</Text>
+                <Text size={19} weight={500} lh={1.2} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{String(p.title || '').replace(/\s+[-–|].*$/, '')}</Text>
                 <Text size={15} color={C.clay} lh={1.2} style={{ flex: 'none' }}>{formatPrice(p.price)}</Text>
               </div>
               {p.offerLabel ? <div style={{ marginTop: -4 }}><OfferLine product={p} /></div>

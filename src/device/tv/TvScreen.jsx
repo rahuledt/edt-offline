@@ -161,7 +161,7 @@ function LoopFrame({ video, product, playing, visible, config, onEnded }) {
 
 // Small card, bottom left: the product in the video, its name and one line.
 function ProductCard({ product: p }) {
-  const name = p.title.replace(/\s+[-–|].*$/, '');
+  const name = String(p.title || '').replace(/\s+[-–|].*$/, '');
   const line = p.tagline || (p.bullets || [])[0] || '';
   return (
     <div className="edt-fade" style={{ position: 'absolute', left: 64, bottom: 64, display: 'flex', alignItems: 'stretch', maxWidth: 820, background: 'rgba(19,19,19,.88)' }}>

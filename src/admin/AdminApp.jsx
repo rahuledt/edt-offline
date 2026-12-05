@@ -193,7 +193,8 @@ function Dashboard({ email }) {
       <main className="dash-main">
         {error && <div style={{ marginBottom: 16 }}><Notice tone="error">{error}</Notice></div>}
         {!loaded ? <Data>Loading…</Data> : (
-          <div key={tab} className="edt-fade" style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+          <PageGuard key={tab}>
+          <div className="edt-fade" style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
             {tab === 'overview' && <Overview {...props} />}
             {tab === 'devices' && <Devices {...props} />}
             {tab === 'library' && <Library {...props} />}
@@ -206,6 +207,7 @@ function Dashboard({ email }) {
             {tab === 'insights' && <Insights {...props} />}
             {tab === 'offers' && <Offers {...props} />}
           </div>
+          </PageGuard>
         )}
       </main>
       <span style={{ display: 'none', ...MONO }} />
@@ -222,4 +224,14 @@ function GoogleG() {
       <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
     </svg>
   );
+}
+
+// If one page breaks, say so on that page instead of blanking the whole dashboard.
+class PageGuard extends React.Component {
+  constructor(props) { super(props); this.state = { err: null }; }
+  static getDerivedStateFromError(err) { return { err }; }
+  render() {
+    if (!this.state.err) return this.props.children;
+    return <Notice tone="error">{`This page hit a problem and couldn’t show: ${this.state.err.message || this.state.err}. Other pages still work — tell Claude what you clicked.`}</Notice>;
+  }
 }
