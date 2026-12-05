@@ -7,10 +7,10 @@ import { fadeLight, lightsSupported } from '../../lib/lights.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Camera, LayoutGrid, Monitor, MonitorOff, Clapperboard, ScanSearch, Thermometer } from 'lucide-react';
 import { C, MONO, Wordmark, Badge, Eyebrow, Data, Display, Text, Bar, Tag, Dot, Img, KitStyle } from '../../ui/kit.jsx';
-import { withTabletDefaults, loopVideos, featureActive, sized, isPortraitVideo } from '../../lib/displayDefaults.js';
+import { withTabletDefaults, loopVideos, featureActive, sized, isPortraitVideo, formatPrice } from '../../lib/displayDefaults.js';
 import { syncCache } from '../../lib/mediaCache.js';
 import { Clip } from '../media.jsx';
-import { ProductGrid, ProductDetail, ProductVideos, Watch } from './Products.jsx';
+import { ProductGrid, ProductDetail, ProductVideos, Watch, ProductPicture } from './Products.jsx';
 import HairTest from './HairTest.jsx';
 import HeatTest from './HeatTest.jsx';
 import Booth from './Booth.jsx';
@@ -256,44 +256,67 @@ export function Attract({ videos, productById, featured, look, onTouch, banner }
 }
 
 // ---------- home (T02) ----------
-export function Home({ modules, go, tv, products, library, store, featured, look, banner }) {
-  const items = [
-    modules.products && { id: 'products', title: 'Products', sub: `${products.length} on display · prices, details, videos`, icon: LayoutGrid },
+// Products first: a row of products to tap straight into, the other activities underneath.
+export function Home({ modules, go, tv, products, library, store, featured, look, banner, openProduct }) {
+  const acts = [
     modules.watch && { id: 'watch', title: 'Watch', sub: `${library.length} videos from people who own them`, icon: Clapperboard },
     modules.hair && { id: 'hair', title: 'SUKI hair test', sub: '3 minutes · with the scope', icon: ScanSearch, accent: C.lime },
     modules.heat && { id: 'heat', title: 'SUKI heat test', sub: 'See the heat on a thermal camera', icon: Thermometer, accent: C.lime },
     modules.booth && { id: 'booth', title: 'Anime portrait', sub: 'Become an EDT illustration', icon: Camera },
   ].filter(Boolean);
-  const hero = featured?.image ? sized(featured.image, 1200) : look.wallpapers.home;
+  const shelf = modules.products ? [featured, ...products.filter((p) => p.id !== featured?.id)].filter(Boolean) : [];
   return (
     <div style={{ position: 'absolute', inset: 0 }}>
       <TopBar tv={tv} />
-      <div style={{ position: 'absolute', left: 32, top: 100, bottom: 32, width: 'calc(52% - 48px)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-        <div className="edt-in" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          {banner ? <OfferBanner offer={banner} /> : look.texts.homeEyebrow && <Eyebrow>{look.texts.homeEyebrow}</Eyebrow>}
-          <Display size={60} style={{ whiteSpace: 'pre-line' }}>{look.texts.homeHeadline}</Display>
+      <div style={{ position: 'absolute', left: 0, right: 0, top: 92, bottom: 32, display: 'flex', flexDirection: 'column', gap: 28 }}>
+      <div className="edt-in" style={{ flex: 'none', padding: '0 32px', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 24 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
+          {banner ? <OfferBanner offer={banner} /> : <Eyebrow>{look.texts.homeEyebrow || `EDT · ${store?.name || ''}`}</Eyebrow>}
+          <Display size={48} style={{ whiteSpace: 'pre-line' }}>{look.texts.homeHeadline}</Display>
         </div>
-        <div style={{ borderBottom: `1px solid ${C.line}` }}>
-          {items.map((it, k) => {
+        {modules.products && (
+          <button type="button" onClick={() => go('products')} className="edt-press" style={{ ...MONO, flex: 'none', display: 'flex', alignItems: 'center', gap: 10, height: 52, padding: '0 20px', background: C.ch, color: C.wh, border: 0, fontSize: 13, fontWeight: 500, textTransform: 'uppercase', cursor: 'pointer' }}>
+            {`All ${products.length} products`}<ArrowRight size={18} strokeWidth={1.5} />
+          </button>
+        )}
+      </div>
+      {shelf.length > 0 && (
+        <div className="edt-scroll" style={{ flex: 1, minHeight: 0, display: 'flex', gap: 20, padding: '0 32px', overflowX: 'auto', overflowY: 'hidden' }}>
+          {shelf.map((p, k) => (
+            <button key={p.id} type="button" onClick={() => openProduct(p)} className="edt-press edt-in"
+              style={{ animationDelay: `${Math.min(k, 6) * 50}ms`, flex: 'none', width: 260, height: '100%', display: 'flex', flexDirection: 'column', gap: 12, padding: 0, background: 'transparent', border: 0, textAlign: 'left', cursor: 'pointer' }}>
+              <ProductPicture product={p} width={560} style={{ width: '100%', flex: 1, minHeight: 0 }}>
+                {featured?.id === p.id && <span style={{ position: 'absolute', left: 0, top: 0 }}><Bar h={24}>Featured today</Bar></span>}
+                {p.offerLabel && <span style={{ position: 'absolute', right: 0, top: 0 }}><Bar h={24}>{p.offerLabel}</Bar></span>}
+              </ProductPicture>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                <Text size={19} weight={500} lh={1.2} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.title.replace(/\s+[-–|].*$/, '')}</Text>
+                <Text size={15} color={C.clay} lh={1.2} style={{ flex: 'none' }}>{formatPrice(p.price)}</Text>
+              </div>
+              <Text size={14} color={C.clay} lh={1.3} style={{ marginTop: -6, minHeight: 18, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.tagline || ' '}</Text>
+            </button>
+          ))}
+        </div>
+      )}
+      {acts.length > 0 && (
+        <div style={{ flex: 'none', padding: '0 32px', display: 'flex', gap: 12 }}>
+          {acts.map((it, k) => {
             const Icon = it.icon;
             return (
               <button key={it.id} type="button" onClick={() => go(it.id)} className="edt-press edt-in"
-                style={{ animationDelay: `${k * 60}ms`, width: '100%', display: 'flex', alignItems: 'center', gap: 20, padding: '18px 0', borderTop: `1px solid ${C.line}`, background: 'transparent', border: 0, borderTopStyle: 'solid', borderTopWidth: 1, borderTopColor: C.line, cursor: 'pointer', textAlign: 'left' }}>
-                <Data color={C.or} size={13}>{String(k + 1).padStart(2, '0')}</Data>
-                <div style={{ flex: 1 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Text size={26} lh={1.15}>{it.title}</Text>{it.accent && <Dot color={it.accent} size={9} />}</div>
-                  <Text size={14} color={C.clay} lh={1.3}>{it.sub}</Text>
+                style={{ animationDelay: `${200 + k * 60}ms`, flex: '1 1 0', minWidth: 0, display: 'flex', alignItems: 'center', gap: 14, height: 84, padding: '0 20px', border: `1px solid ${C.line}`, background: C.wh, textAlign: 'left', cursor: 'pointer' }}>
+                <Icon size={26} strokeWidth={1.5} style={{ flex: 'none' }} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Text size={20} lh={1.15}>{it.title}</Text>{it.accent && <Dot color={it.accent} size={8} />}</div>
+                  <Text size={13} color={C.clay} lh={1.3} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.sub}</Text>
                 </div>
-                <Icon size={26} strokeWidth={1.5} />
-                <ArrowRight size={22} strokeWidth={1.5} />
+                <ArrowRight size={20} strokeWidth={1.5} style={{ flex: 'none' }} />
               </button>
             );
           })}
         </div>
-      </div>
-      <div style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: '48%' }}>
-        <Img src={hero} pos="35% center" style={{ position: 'absolute', inset: 0 }} fit={featured ? 'contain' : 'cover'} />
-        {featured && <div style={{ position: 'absolute', left: 24, bottom: 24, display: 'flex', gap: 10, alignItems: 'center' }}><Bar h={30}>Featured today</Bar><Tag cat={featured.category}>{featured.title.split(' ')[0]}</Tag></div>}
+      )}
+      {!shelf.length && !acts.length && <div style={{ padding: '0 32px' }}><Text color={C.clay}>Nothing is switched on for this tablet yet — turn on modules in the dashboard.</Text></div>}
       </div>
     </div>
   );

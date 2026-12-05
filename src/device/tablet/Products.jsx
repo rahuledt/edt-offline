@@ -15,6 +15,16 @@ const points = (p) => {
     .filter((s) => s.length > 12 && s.length < 140).slice(0, 4);
 };
 
+// The product on white: its cut-out standing on a thin floor line, or the main photo when there's no cut-out.
+export function ProductPicture({ product: p, width = 560, style, children }) {
+  return (
+    <div style={{ position: 'relative', borderBottom: `1px solid ${C.line}`, ...style }}>
+      <Img src={p.cutout || sized(p.image, width)} fit="contain" pos="center bottom" style={{ position: 'absolute', inset: p.cutout ? '8% 8% 0' : '6%', background: 'transparent' }} />
+      {children}
+    </div>
+  );
+}
+
 // ---------- grid (T03) ----------
 export function ProductGrid({ products, library, tv, go, openProduct, category }) {
   const cats = useMemo(() => ['all', ...new Set(products.map((p) => p.category))], [products]);
@@ -28,17 +38,14 @@ export function ProductGrid({ products, library, tv, go, openProduct, category }
       </div>
       <div className="edt-scroll" style={{ position: 'absolute', left: 0, right: 0, top: 186, bottom: 0, padding: '0 32px 32px' }}>
         {shown.length === 0 ? <Text color={C.clay}>No products are switched on for this tablet yet — turn some on in the dashboard.</Text> : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0,1fr))', gap: '24px 20px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0,1fr))', gap: '28px 28px' }}>
             {shown.map((p, k) => {
-              const vids = p.videoIds.length;
               return (
                 <button key={p.id} type="button" onClick={() => openProduct(p)} className="edt-press edt-in"
                   style={{ animationDelay: `${Math.min(k, 8) * 40}ms`, display: 'flex', flexDirection: 'column', gap: 10, textAlign: 'left', background: 'transparent', border: 0, padding: 0, cursor: 'pointer' }}>
-                  <div style={{ position: 'relative', width: '100%', aspectRatio: '4/3', background: C.star }}>
-                    <Img src={sized(p.image, 560)} fit="contain" style={{ position: 'absolute', inset: 12, background: 'transparent' }} />
-                    {vids > 0 && <span style={{ position: 'absolute', left: 10, top: 10 }}><Bar bg={C.ch} fg={C.wh} h={22}>{`▶ ${vids} video${vids > 1 ? 's' : ''}`}</Bar></span>}
-                    {p.offerLabel && <span style={{ position: 'absolute', right: 10, top: 10 }}><Bar h={22}>{p.offerLabel}</Bar></span>}
-                  </div>
+                  <ProductPicture product={p} width={560} style={{ width: '100%', aspectRatio: '1/1' }}>
+                    {p.offerLabel && <span style={{ position: 'absolute', right: 0, top: 0 }}><Bar h={22}>{p.offerLabel}</Bar></span>}
+                  </ProductPicture>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
                     <Text size={17} weight={500} lh={1.2} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{shortName(p)}</Text>
                     <span style={{ display: 'flex', gap: 6, alignItems: 'baseline' }}>{p.offerLabel && <Data size={11} style={{ textDecoration: 'line-through' }}>{formatPrice(p.compareAt)}</Data>}<Data color={p.offerLabel ? C.or : C.ch} size={13}>{formatPrice(p.price)}</Data></span>

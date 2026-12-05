@@ -112,6 +112,8 @@ export function effectiveProduct(p, mediaById, videoIdsByProduct) {
     price: num(p.price) ?? num(p.sh_price),
     compareAt: num(p.sh_compare_at),
     image,
+    // The product alone on a see-through background (dashboard → Products → Cut-out).
+    cutout: p.cutout_url || null,
     images: [image, ...images.filter((u) => u !== image)].filter(Boolean).slice(0, 12),
     description: p.description || p.sh_description || '',
     bullets: Array.isArray(p.bullets) ? p.bullets.filter(Boolean) : [],

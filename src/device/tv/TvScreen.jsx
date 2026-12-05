@@ -5,11 +5,11 @@
 // Priority: portrait > hair routine > product / video > loop.
 // ============================================================
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { C, Stage, Badge, VTag, Eyebrow, Data, Display, Text, Bar, Tag, Img, QR, Halftone } from '../../ui/kit.jsx';
+import { C, Stage, Badge, VTag, Eyebrow, Data, Display, Text, Bar, Tag, Img, QR, Halftone, accentOf } from '../../ui/kit.jsx';
 import { useLiveOffers, applyOffers, bannerOf } from '../../lib/offers.js';
 import { withTvDefaults, loopVideos, featureActive, inWindow, formatPrice, sized, isPortraitVideo } from '../../lib/displayDefaults.js';
 import { syncCache } from '../../lib/mediaCache.js';
-import { Clip, creditOf } from '../media.jsx';
+import { Clip, ScreenVideo, creditOf } from '../media.jsx';
 import { resolveAppearance } from '../../lib/appearance.js';
 
 const PORTRAIT_MS = 60000; // a new portrait stays a minute unless something new is chosen on the tablet
@@ -62,7 +62,7 @@ export default function TvScreen({ bundle, bus, reportStatus, setBusy }) {
         const p = productById.get(c.productId);
         if (!p || !on.product) return;
         const hero = p.video ? library.find((v) => v.id === p.video.id) || { ...p.video, productIds: [p.id] } : null;
-        const vid = hero || p.videoIds.map((id) => library.find((v) => v.id === id)).find((v) => v && !isPortraitVideo(v)) || library.find((v) => v.id === p.videoIds[0]);
+        const vid = hero || p.videoIds.map((id) => library.find((v) => v.id === id)).find(Boolean);
         setTake({ kind: 'product', product: p, video: vid || null, until: t + config.productSeconds * 1000, key: t });
         setFresh(null); // something new chosen on the tablet replaces the portrait
         break;
@@ -131,18 +131,18 @@ export default function TvScreen({ bundle, bus, reportStatus, setBusy }) {
     <Stage w={1920} h={1080} bg={C.ch}>
       {/* the loop stays mounted (paused) under takeovers so it resumes in place */}
       {current && (
-        <LoopFrame key={`${current.id}-${idx}`} video={current} videos={videos} idx={idx} product={productById.get(current.productIds[0])}
-          playing={view === 'loop' && !paused} visible={view === 'loop'} config={config} featured={featureActive(config.feature)} onEnded={videos.length > 1 ? nextVideo : undefined} />
+        <LoopFrame key={`${current.id}-${idx}`} video={current} product={productById.get(current.productIds[0])}
+          playing={view === 'loop' && !paused} visible={view === 'loop'} config={config} onEnded={videos.length > 1 ? nextVideo : undefined} />
       )}
       {view === 'loop' && !current && <EmptyLoop />}
-      {view === 'product' && <ProductTakeover key={take.key} take={take} config={config} look={look} banner={banner} onDone={() => setTake(null)} />}
+      {view === 'product' && <ProductTakeover key={take.key} take={take} config={config} onDone={() => setTake(null)} />}
       {view === 'video' && <VideoTakeover key={take.key} take={take} config={config} onDone={() => setTake(null)} />}
       {view === 'hair' && <HairTakeover key={take.key} routine={take.routine} look={look} />}
       {view === 'booth' && <BoothIdle portraits={portraits} boothUrl={config.boothQr ? bundle.boothUrl : null} now={now} look={look} />}
       {view === 'painting' && <Painting state={booth.state} />}
       {view === 'portrait' && <PortraitReveal key={fresh.portrait.id} portrait={fresh.portrait} />}
       {view === 'standby' && <Standby until={config.standby?.to} />}
-      {config.badge && !['standby', 'booth', 'painting'].includes(view) && (
+      {config.badge && ['video', 'hair'].includes(view) && (
         <div style={{ position: 'absolute', top: 56, right: 56, pointerEvents: 'none' }}><Badge height={150} /></div>
       )}
     </Stage>
@@ -150,49 +150,33 @@ export default function TvScreen({ bundle, bus, reportStatus, setBusy }) {
 }
 
 // ---------- V01 / V03 loop ----------
-function LoopFrame({ video, videos, idx, product, playing, visible, config, featured, onEnded }) {
-  const portrait = isPortraitVideo(video);
-  const n = videos.length;
-  const name = product?.title?.replace(/\s+[-–|].*$/, '');
-  if (portrait) {
-    const side = (k) => videos[(idx + k + n) % n];
-    return (
-      <div style={{ position: 'absolute', inset: 0, visibility: visible ? 'visible' : 'hidden' }}>
-        <div style={{ position: 'absolute', left: 96, top: 166, width: 380, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 24 }}>
-          <Eyebrow color={C.or} size={18}>{featured ? 'Featured today' : 'From people who own it'}</Eyebrow>
-          <Display size={name && name.length > 10 ? 64 : 88} color={C.wh}>{name || 'Real homes, real people.'}</Display>
-          {video.credit && <Text size={24} color={C.dune} lh={1.4}>{video.credit}</Text>}
-          {product && <div><Tag cat={product.category} h={34}>{name.split(' ')[0]}</Tag></div>}
-        </div>
-        <div style={{ position: 'absolute', right: 96, top: 166, display: 'flex', gap: 16, alignItems: 'center' }}>
-          {n > 2 && <SideReel video={side(-1)} />}
-          <Clip url={video.url} poster={video.thumb} playing={playing} muted={config.muted} volume={config.volume} onEnded={onEnded} loop={!onEnded} style={{ width: 420, height: 747 }} />
-          {n > 1 && <SideReel video={side(1)} />}
-        </div>
-        <div style={{ position: 'absolute', left: 96, bottom: 166 }}><Progress n={Math.min(n, 9)} at={idx % Math.min(n, 9)} /></div>
-      </div>
-    );
-  }
+function LoopFrame({ video, product, playing, visible, config, onEnded }) {
   return (
     <div style={{ position: 'absolute', inset: 0, visibility: visible ? 'visible' : 'hidden' }}>
-      <Clip url={video.url} poster={video.thumb} playing={playing} muted={config.muted} volume={config.volume} onEnded={onEnded} loop={!onEnded} style={{ position: 'absolute', inset: 0 }} />
-      <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to right, rgba(19,19,19,.78) 0%, rgba(19,19,19,.25) 42%, rgba(19,19,19,0) 60%)' }} />
-      <div style={{ position: 'absolute', left: 0, top: 96 }}><VTag height={260} /></div>
-      <div style={{ position: 'absolute', left: 120, bottom: 96, display: 'flex', flexDirection: 'column', gap: 22, maxWidth: 900 }}>
-        {product && <Eyebrow color={C.or} size={18}>{[name, product.tagline].filter(Boolean).join(' · ')}</Eyebrow>}
-        <Display size={112} color={C.wh}>{name || video.name}</Display>
-        {product?.price ? <Text size={30} color={C.dune} lh={1}>{formatPrice(product.price)}</Text> : null}
-        {n > 1 && <Progress n={Math.min(n, 9)} at={idx % Math.min(n, 9)} />}
+      <ScreenVideo video={video} playing={playing} visible={visible} muted={config.muted} volume={config.volume} onEnded={onEnded} loop={!onEnded} />
+      {product && <ProductCard product={product} />}
+    </div>
+  );
+}
+
+// Small card, bottom left: the product in the video, its name and one line.
+function ProductCard({ product: p }) {
+  const name = p.title.replace(/\s+[-–|].*$/, '');
+  const line = p.tagline || (p.bullets || [])[0] || '';
+  return (
+    <div className="edt-fade" style={{ position: 'absolute', left: 64, bottom: 64, display: 'flex', alignItems: 'stretch', maxWidth: 820, background: 'rgba(19,19,19,.88)' }}>
+      <div style={{ width: 8, flex: 'none', background: accentOf(p.category) }} />
+      <div style={{ width: 144, height: 144, flex: 'none', position: 'relative', background: C.star }}>
+        <Img src={p.cutout || sized(p.image, 400)} fit="contain" style={{ position: 'absolute', inset: p.cutout ? 12 : 0, background: 'transparent' }} />
+      </div>
+      <div style={{ padding: '0 40px 0 28px', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 8, minWidth: 0 }}>
+        <Display size={48} color={C.wh}>{name}</Display>
+        {line && <Text size={22} color={C.dune} lh={1.3} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{line}</Text>}
       </div>
     </div>
   );
 }
-function SideReel({ video }) {
-  return <div style={{ width: 420, height: 747, position: 'relative', opacity: 0.4 }}>{video.thumb ? <Img src={video.thumb} style={{ position: 'absolute', inset: 0, background: '#000' }} /> : <video src={`${video.url}#t=0.5`} muted preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}</div>;
-}
-function Progress({ n, at }) {
-  return <div style={{ display: 'flex', gap: 8 }}>{Array.from({ length: n }, (_, i) => <span key={i} style={{ width: i === at ? 56 : 18, height: 4, background: i === at ? C.wh : '#55554F', transition: 'width .4s' }} />)}</div>;
-}
+
 function EmptyLoop() {
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', paddingLeft: 160 }}>
@@ -205,27 +189,14 @@ function EmptyLoop() {
   );
 }
 
-// ---------- V02 product takeover ----------
-function ProductTakeover({ take, config, look, banner, onDone }) {
+// ---------- V02 product takeover: the product's video and nothing else ----------
+function ProductTakeover({ take, config, onDone }) {
   const p = take.product; const v = take.video;
-  const name = p.title.replace(/\s+[-–|].*$/, '');
+  if (v) return <div className="edt-fade" style={{ position: 'absolute', inset: 0 }}><ScreenVideo video={v} playing muted={config.muted} volume={config.volume} onEnded={onDone} /></div>;
+  // No video for this product: just the product, large, on its own.
   return (
-    <div className="edt-fade" style={{ position: 'absolute', inset: 0 }}>
-      <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 1200, background: C.star }}>
-        {v && !isPortraitVideo(v) && <Clip url={v.url} poster={v.thumb} playing muted={config.muted} volume={config.volume} onEnded={onDone} style={{ position: 'absolute', inset: 0, background: '#000' }} />}
-        {(!v || isPortraitVideo(v)) && <Img src={sized(p.image, 1600)} fit="contain" style={{ position: 'absolute', top: 80, bottom: 80, right: 60, left: v ? 620 : 80, background: 'transparent', animation: 'edt-reveal 1s ease' }} />}
-        {v && isPortraitVideo(v) && <Clip url={v.url} poster={v.thumb} playing muted={config.muted} volume={config.volume} onEnded={onDone} style={{ position: 'absolute', left: 96, top: 108, width: 486, height: 864 }} />}
-      </div>
-      <div style={{ position: 'absolute', left: 1200, right: 0, top: 0, bottom: 0, background: C.ch, padding: '96px 80px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 28 }}>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginTop: 140 }}><Tag cat={p.category} h={34}>{name.split(' ')[0]}</Tag><Data color={C.dune} size={14}>Opened at the counter</Data></div>
-        <Display size={name.length > 18 ? 76 : 104} color={C.wh}>{name}</Display>
-        {p.tagline && <Text size={26} color={C.dune} lh={1.35}>{p.tagline}</Text>}
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 16, marginTop: 'auto' }}>
-          <Text size={48} weight={300} color={C.wh} lh={1}>{formatPrice(p.price)}</Text>
-          {p.compareAt > p.price && <Text size={24} color={C.muteD} lh={1} style={{ textDecoration: 'line-through' }}>{formatPrice(p.compareAt)}</Text>}
-        </div>
-        {p.offerLabel ? <Bar h={44}>{p.offerLabel}</Bar> : banner ? <Bar h={44}>{[banner.title, banner.text].filter(Boolean).join(' · ')}</Bar> : look.texts.tvCta && <Bar h={44}>{look.texts.tvCta}</Bar>}
-      </div>
+    <div className="edt-fade" style={{ position: 'absolute', inset: 0, background: p.cutout ? C.wh : C.star }}>
+      <Img src={p.cutout || sized(p.image, 1600)} fit="contain" style={{ position: 'absolute', inset: '96px 160px', background: 'transparent', animation: 'edt-reveal 1s ease' }} />
     </div>
   );
 }

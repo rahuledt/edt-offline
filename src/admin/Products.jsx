@@ -94,6 +94,7 @@ function ProductSheet({ product: p, videos, onClose, reload }) {
   const [specs, setSpecs] = useState(Array.isArray(p.specs) && p.specs.length ? p.specs : []);
   const [compareLabel, setCompareLabel] = useState(p.compare_label || '');
   const [hidden, setHidden] = useState(p.hidden_reviews || []);
+  const [cutout, setCutout] = useState(p.cutout_url || '');
   const [dropped, setDropped] = useState([]);
   const save = async () => {
     must(await supabase.from('products').update({
@@ -102,6 +103,7 @@ function ProductSheet({ product: p, videos, onClose, reload }) {
       specs: specs.map((r) => ({ label: (r.label || '').trim(), value: (r.value || '').trim(), alt: (r.alt || '').trim() })).filter((r) => r.label),
       compare_label: compareLabel.trim() || null,
       hidden_reviews: hidden,
+      cutout_url: cutout || null,
       reports: reports.map((r) => ({ ...r, title: (r.title || '').trim() || 'Test report', lab: (r.lab || '').trim(), date: (r.date || '').trim() })),
       description: f.description.trim() || null, bullets: f.bullets.split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 6), sort: Number(f.sort) || 100,
       video_id: f.video_id || null, active: f.active,
@@ -117,6 +119,7 @@ function ProductSheet({ product: p, videos, onClose, reload }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}><div style={{ flex: 1 }}><Text size={15}>Show on tablets</Text><Data size={10}>Products and Watch</Data></div><Toggle on={f.active} onChange={(v) => setF((x) => ({ ...x, active: v }))} label="Active" /></div>
         <Gallery gallery={gallery} shopify={shopify} custom={custom} productId={p.id} onChange={edit} onReset={() => { setGallery(shopify); setCustom(false); }}
           preview={{ title: f.title || p.sh_title || 'Product', price: f.price === '' ? p.sh_price : Number(f.price), tagline: f.tagline }} />
+        <Cutout url={cutout} productId={p.id} onChange={setCutout} />
         <Field label="Title" hint={p.sh_title ? `Website: ${p.sh_title}` : null}><Input value={f.title} onChange={set('title')} placeholder={p.sh_title || ''} /></Field>
         <Field label="Tagline" hint="One short line under the name, e.g. “The glass air fryer”"><Input value={f.tagline} onChange={set('tagline')} /></Field>
         <div style={{ display: 'flex', gap: 12 }}>
@@ -133,6 +136,35 @@ function ProductSheet({ product: p, videos, onClose, reload }) {
         </Field>
       </div>
     </Sheet>
+  );
+}
+
+// The product alone, no background: the tablet's product grid and home use it.
+function Cutout({ url, productId, onChange }) {
+  const ref = React.useRef(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const add = async (file) => {
+    if (!file) return;
+    setErr(''); setBusy(true);
+    try { onChange(await uploadImage(file, `products/${productId}/cutout`)); } catch (e) { setErr(e.message); }
+    setBusy(false);
+  };
+  return (
+    <div style={{ display: 'flex', gap: 16, alignItems: 'center', paddingBottom: 18, borderBottom: `1px solid ${C.line}` }}>
+      <div style={{ width: 120, height: 120, flex: 'none', position: 'relative', background: C.wh, border: `1px solid ${C.line}` }}>
+        {url ? <Img src={url} fit="contain" style={{ position: 'absolute', inset: 8, background: 'transparent' }} /> : <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}><Data size={10}>None</Data></div>}
+      </div>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div><Data size={10}>Cut-out</Data><Text size={12} color={C.clay}>The product alone on a see-through background (PNG or WebP). Shown on white in the tablet’s product list and home. Without one, the main photo is used.</Text></div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <input ref={ref} type="file" accept="image/png,image/webp" style={{ display: 'none' }} onChange={(e) => { add(e.target.files[0]); e.target.value = ''; }} />
+          <Btn kind="light" h={38} icon={<Upload size={14} />} disabled={busy} onClick={() => ref.current?.click()}>{busy ? 'Uploading…' : url ? 'Replace' : 'Upload'}</Btn>
+          {url && <Btn kind="light" h={38} icon={<X size={14} />} onClick={() => onChange('')}>Remove</Btn>}
+        </div>
+        {err && <Notice tone="error">{err}</Notice>}
+      </div>
+    </div>
   );
 }
 
