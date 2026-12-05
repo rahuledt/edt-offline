@@ -37,7 +37,9 @@ function bleInfo() {
   try { const a = window.EDTApp; if (!a?.bleStatus) return {}; const s = window.__edtBleInfo || JSON.parse(a.bleStatus()); return s.found?.length || s.links?.length || s.log?.length ? { ble: s } : {}; } catch { return {}; }
 }
 function scopeInfo() {
-  try { return window.EDTApp?.scopeDebug ? { scope: JSON.parse(window.EDTApp.scopeDebug()), ...(window.__edtHeatDebug ? { heat: window.__edtHeatDebug } : {}) } : {}; } catch { return {}; }
+  let owner = {};
+  try { if (window.EDTApp?.isDeviceOwner) owner = { owner: Boolean(window.EDTApp.isDeviceOwner()) }; } catch { /* older app */ }
+  try { return { ...owner, ...(window.EDTApp?.scopeDebug ? { scope: JSON.parse(window.EDTApp.scopeDebug()), ...(window.__edtHeatDebug ? { heat: window.__edtHeatDebug } : {}) } : {}) }; } catch { return owner; }
 }
 
 export default function DeviceApp() {

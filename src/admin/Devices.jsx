@@ -261,7 +261,7 @@ function DeviceSheet({ device: d, data, reload, onClose, cmd }) {
           <Field label="Store" style={{ flex: '1 1 220px' }}><Select value={storeId} onChange={(e) => setStoreId(e.target.value)}><option value="">No store</option>{data.stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
         </div>
         <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
-          <Status ts={d.last_seen} status={d.status} /><Data size={11}>{`App ${d.app_version || '—'}`}</Data><Data size={11}>{`ID ${d.id.slice(0, 8)}`}</Data>
+          <Status ts={d.last_seen} status={d.status} /><Data size={11}>{`App ${d.app_version || '—'}`}</Data>{d.status?.owner != null && <Data size={11} color={d.status.owner ? undefined : C.clay}>{d.status.owner ? 'Silent updates: on' : 'Updates need taps on the tablet'}</Data>}<Data size={11}>{`ID ${d.id.slice(0, 8)}`}</Data>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Btn kind="light" h={40} icon={<Zap size={14} />} onClick={() => cmd(d, 'identify')}>Identify</Btn>
