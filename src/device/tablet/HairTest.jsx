@@ -120,6 +120,9 @@ function Question({ q, index, value, onPick, onBack }) {
 
 // ---------- T09 scope capture ----------
 function Scope({ shots, setShots, onBack, onDone, say }) {
+  const V = usePortrait(); // upright: camera circle on top, steps and buttons below
+  const CX = V ? 'calc(50% - 300px)' : 48; // circle left
+  const SZ = V ? 600 : 620;
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const failedRef = useRef(new Set());
@@ -224,18 +227,18 @@ function Scope({ shots, setShots, onBack, onDone, say }) {
     <div style={{ position: 'absolute', inset: 0, background: C.ch }}>
       <TopBar dark showTv={false} left={<Back dark label="Questions" onClick={onBack} />}
         right={<Data color={isScope ? C.lime : C.dune} size={11}>{usbNote || (ready ? (isScope ? 'Scope connected' : 'Using a tablet camera') : 'Starting camera…')}</Data>} />
-      <div style={{ position: 'absolute', left: 48, top: 100, width: 620, height: 620, borderRadius: '50%', overflow: 'hidden', background: '#000' }}>
+      <div style={{ position: 'absolute', left: CX, top: 100, width: SZ, height: SZ, borderRadius: '50%', overflow: 'hidden', background: '#000' }}>
         <video ref={videoRef} playsInline muted style={{ width: '100%', height: '100%', objectFit: 'cover', display: usbOn ? 'none' : 'block' }} />
         {usbOn && <img ref={imgRef} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />}
         {done && shots[ZONES.length - 1] && <img src={shots[ZONES.length - 1].preview} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />}
         {flash && <div style={{ position: 'absolute', inset: 0, background: C.wh, opacity: 0.8 }} />}
         {err && <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 60, textAlign: 'center' }}><Text color={C.wh} size={16}>{err}</Text></div>}
       </div>
-      <div style={{ position: 'absolute', left: 48, top: 100, width: 620, height: 620, borderRadius: '50%', boxShadow: 'inset 0 0 0 1px rgba(219,232,40,.6)', pointerEvents: 'none' }} />
-      <div style={{ position: 'absolute', left: 348, top: 400, width: 20, height: 20, border: `1.5px solid ${C.lime}`, pointerEvents: 'none' }} />
-      <div style={{ position: 'absolute', left: 64, top: 116 }}><Bar bg={C.ch} fg={C.lime} h={24}>{ready ? 'Live' : '…'}</Bar></div>
+      <div style={{ position: 'absolute', left: CX, top: 100, width: SZ, height: SZ, borderRadius: '50%', boxShadow: 'inset 0 0 0 1px rgba(219,232,40,.6)', pointerEvents: 'none' }} />
+      <div style={{ position: 'absolute', left: V ? 'calc(50% - 10px)' : 348, top: 100 + SZ / 2 - 10, width: 20, height: 20, border: `1.5px solid ${C.lime}`, pointerEvents: 'none' }} />
+      <div style={{ position: 'absolute', left: V ? 'calc(50% - 284px)' : 64, top: 116 }}><Bar bg={C.ch} fg={C.lime} h={24}>{ready ? 'Live' : '…'}</Bar></div>
 
-      <div style={{ position: 'absolute', left: 724, right: 48, top: 100, bottom: 36, display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div style={{ position: 'absolute', left: V ? 48 : 724, right: 48, top: V ? 100 + SZ + 32 : 100, bottom: 36, display: 'flex', flexDirection: 'column', gap: 16 }}>
         <Eyebrow color={C.lime}>{done ? 'All three close-ups' : `Close-up ${zi + 1} of ${ZONES.length}`}</Eyebrow>
         <Display size={56} color={C.wh}>{done ? 'Ready.' : zone.title}</Display>
         <Text size={17} color={C.dune} lh={1.45}>{done ? 'Check the close-ups below, retake any, then read them.' : `${zone.how} Hold still, then capture.`}</Text>
