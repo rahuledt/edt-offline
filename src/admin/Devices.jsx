@@ -143,6 +143,7 @@ function LightsSection({ d, cfg, set, products, cmd }) {
   const [looking, setLooking] = useState(false);
   const [note, setNote] = useState('');
   const [nearby, setNearby] = useState([]);
+  const [tried, setTried] = useState('');
   const lights = cfg.lights || [];
   const rows = [...lights, ...found.filter((f) => !lights.some((l) => l.address === f.address)).map((f) => ({ address: f.address, name: f.name, productId: '' }))];
   const find = async () => {
@@ -237,14 +238,20 @@ function LightsSection({ d, cfg, set, products, cmd }) {
       {nearby.length > 0 && (
         <details>
           <summary style={{ cursor: 'pointer', fontSize: 13, color: C.clay }}>{`A light with an unusual name? See the ${nearby.length} other nearby Bluetooth devices`}</summary>
-          <Text size={12} color={C.clay} style={{ margin: '8px 0' }}>Closest first. Lights from apps like Lotus Lamp X sometimes don’t send a name. Tap “Try as a light”: if a strip blinks, it’s added to the list above. Pick its product and press Save.</Text>
+          <Text size={12} color={C.clay} style={{ margin: '8px 0' }}>Closest first. Lights from apps like Lotus Lamp X sometimes don’t send a name. Tap “Try as a light” and watch the strips for up to 15 seconds. Only add it if one blinks, then pick its product and press Save.</Text>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             {nearby.slice(0, 20).map((f) => (
               <div key={f.address} style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                 <Data size={11} style={{ width: 150 }}>{f.address}</Data>
                 <Text size={13} style={{ flex: 1 }}>{f.name || 'No name'}</Text>
                 <Data size={10} style={{ width: 70 }}>{f.rssi > -60 ? 'very close' : f.rssi > -75 ? 'close' : 'far'}</Data>
-                <Btn kind="light" h={32} onClick={() => { const row = { address: f.address, name: `MELK-${f.name || 'light'}`, productId: '' }; patch(row, {}); cmd(d, 'flashLight', { light: { address: f.address, name: row.name } }); setNearby((n) => n.filter((x) => x.address !== f.address)); }}>Try as a light</Btn>
+                {tried === f.address ? (
+                  <>
+                    <Data size={10}>Did a strip blink?</Data>
+                    <Btn kind="dark" h={32} onClick={() => { patch({ address: f.address, name: `MELK-${f.name || 'light'}`, productId: '' }, {}); setNearby((n) => n.filter((x) => x.address !== f.address)); setTried(''); }}>Yes, add it</Btn>
+                    <Btn kind="light" h={32} onClick={() => { setNearby((n) => n.filter((x) => x.address !== f.address)); setTried(''); }}>No</Btn>
+                  </>
+                ) : <Btn kind="light" h={32} onClick={() => { setTried(f.address); cmd(d, 'flashLight', { light: { address: f.address, name: `MELK-${f.name || 'light'}` } }); }}>Try as a light</Btn>}
               </div>
             ))}
           </div>
