@@ -366,6 +366,17 @@ function DeviceSheet({ device: d, data, reload, onClose, cmd }) {
         <>
           <Section title="What it shows">
             <Segmented value={cfg.mode} onChange={(v) => set({ mode: v })} options={[['loop', 'Video loop'], ['booth', 'Anime booth'], ['standby', 'Standby']]} />
+            {cfg.mode === 'loop' && (
+              <Field label="Style" hint="What the TV shows between products opened on the tablet. Products and Offer use the products’ cut-outs and the running price offer.">
+                <Select value={cfg.idleStyle || 'videoCard'} onChange={(e) => set({ idleStyle: e.target.value })}>
+                  <option value="videoCard">Video loop + product card</option>
+                  <option value="video">Video loop only</option>
+                  <option value="still">Still picture (Look &amp; text → Attract wallpaper)</option>
+                  <option value="products">Product slideshow</option>
+                  <option value="offer">Offer poster with countdown</option>
+                </Select>
+              </Field>
+            )}
             <Field label="Default loop">{loopSelect(cfg.loopId, (v) => set({ loopId: v }))}</Field>
           </Section>
           <Section title="Schedule · by time of day">

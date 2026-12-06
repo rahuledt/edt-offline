@@ -2,6 +2,7 @@
 // devices and the server — one source of truth).
 export const TV_DEFAULTS = {
   mode: 'loop',             // loop | booth | standby
+  idleStyle: 'videoCard',   // what the loop shows: videoCard | video | still | products | offer
   loopId: null,             // default loop; null = every video, assorted
   schedule: [],             // [{ from: '10:00', to: '13:00', loopId }] — overrides the default loop in that window
   standby: { on: false, from: '22:00', to: '10:00' }, // screen goes to standby outside opening hours

@@ -129,14 +129,25 @@ export default function TvScreen({ bundle, bus, reportStatus, setBusy }) {
 
   const nextVideo = useCallback(() => setIdx((i) => i + 1), []);
 
+  // What the TV shows between takeovers (Stores & screens → TV → What it shows → Style).
+  const withPic = products.filter((p) => p.cutout || p.image);
+  const offerOn = products.find((p) => p.offerLabel);
+  let idle = config.idleStyle || 'videoCard';
+  if (idle === 'products' && !withPic.length) idle = 'videoCard';
+  if (idle === 'offer' && !offerOn && !banner) idle = 'videoCard';
+  const videoIdle = idle === 'video' || idle === 'videoCard';
+
   return (
     <Stage w={1920} h={1080} bg={C.ch}>
       {/* the loop stays mounted (paused) under takeovers so it resumes in place */}
-      {current && (
-        <LoopFrame key={`${current.id}-${idx}`} video={current} product={productById.get(current.productIds[0])}
+      {videoIdle && current && (
+        <LoopFrame key={`${current.id}-${idx}`} video={current} product={idle === 'videoCard' ? productById.get(current.productIds[0]) : null}
           playing={view === 'loop' && !paused} visible={view === 'loop'} config={config} onEnded={videos.length > 1 ? nextVideo : undefined} />
       )}
-      {view === 'loop' && !current && <EmptyLoop />}
+      {view === 'loop' && videoIdle && !current && <EmptyLoop />}
+      {view === 'loop' && idle === 'still' && <IdleStill look={look} banner={banner} />}
+      {view === 'loop' && idle === 'products' && <IdleProducts products={withPic} paused={paused} />}
+      {view === 'loop' && idle === 'offer' && <IdleOffer product={offerOn} banner={banner} />}
       {view === 'product' && <ProductTakeover key={take.key} take={take} config={config} onDone={() => setTake(null)} />}
       {view === 'video' && <VideoTakeover key={take.key} take={take} config={config} onDone={() => setTake(null)} />}
       {view === 'hair' && <HairTakeover key={take.key} routine={take.routine} look={look} />}
@@ -174,6 +185,83 @@ function ProductCard({ product: p }) {
       <div style={{ padding: '0 40px 0 28px', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 8, minWidth: 0 }}>
         <Display size={48} color={C.wh}>{name}</Display>
         {line && <Text size={22} color={C.dune} lh={1.3} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{line}</Text>}
+      </div>
+    </div>
+  );
+}
+
+// ---------- other idle styles ----------
+const shortName = (p) => String(p?.title || '').replace(/\s+[-–|].*$/, '');
+function useCycle(n, ms, paused) {
+  const [i, setI] = useState(0);
+  useEffect(() => { if (n < 2 || paused) return undefined; const t = setInterval(() => setI((x) => (x + 1) % n), ms); return () => clearInterval(t); }, [n, ms, paused]);
+  return n ? i % n : 0;
+}
+
+// A still picture (Look & text → Attract wallpaper) with the headline.
+function IdleStill({ look, banner }) {
+  return (
+    <div className="edt-fade" style={{ position: 'absolute', inset: 0, background: C.ch }}>
+      <Img src={look.wallpapers.attract} style={{ position: 'absolute', inset: 0 }} />
+      <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(19,19,19,.85) 0%, rgba(19,19,19,.1) 55%, rgba(19,19,19,0) 75%)' }} />
+      <div style={{ position: 'absolute', left: 96, right: 96, bottom: 88, display: 'flex', flexDirection: 'column', gap: 24 }}>
+        {banner && <Data color={C.or} size={20}>{[banner.title, banner.text].filter(Boolean).join(' · ')}</Data>}
+        <Display size={128} color={C.wh} style={{ whiteSpace: 'pre-line', lineHeight: 0.95 }}>{look.texts.attractHeadline}</Display>
+      </div>
+    </div>
+  );
+}
+
+// One product at a time, on white, with name, line and price.
+function IdleProducts({ products, paused }) {
+  const i = useCycle(products.length, 8000, paused);
+  const p = products[i];
+  return (
+    <div style={{ position: 'absolute', inset: 0, background: C.wh }}>
+      <div key={p.id} className="edt-in" style={{ position: 'absolute', right: 96, top: 90, bottom: 90, width: 960 }}>
+        <Img src={p.cutout || sized(p.image, 1600)} fit="contain" pos="center bottom" style={{ position: 'absolute', inset: 0, background: 'transparent' }} />
+      </div>
+      <div key={`t${p.id}`} className="edt-in" style={{ position: 'absolute', left: 120, top: 300, width: 760, display: 'flex', flexDirection: 'column', gap: 28 }}>
+        <Display size={shortName(p).length > 12 ? 120 : 180} style={{ lineHeight: 0.9 }}>{shortName(p)}</Display>
+        {p.tagline && <Text size={40} color={C.clay} lh={1.25}>{p.tagline}</Text>}
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 20, flexWrap: 'wrap' }}>
+          <Text size={60} lh={1}>{formatPrice(p.price)}</Text>
+          {p.compareAt > p.price && <Text size={34} color={C.clay} style={{ textDecoration: 'line-through' }}>{formatPrice(p.compareAt)}</Text>}
+          {p.offerLabel && <Data color={C.wh} size={20} style={{ background: C.or, padding: '8px 14px' }}>{p.offerLabel}</Data>}
+        </div>
+      </div>
+      <div style={{ position: 'absolute', left: 120, bottom: 80, display: 'flex', gap: 10 }}>
+        {products.slice(0, 10).map((x, k) => <span key={x.id} style={{ width: k === i ? 56 : 18, height: 5, background: k === i ? C.ch : C.line, transition: 'width .3s' }} />)}
+      </div>
+    </div>
+  );
+}
+
+// The running offer as a poster, with a countdown when it has an end time.
+function IdleOffer({ product: p, banner }) {
+  const end = Date.parse(p ? p.offerEndsAt : banner?.endsAt);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { if (!Number.isFinite(end)) return undefined; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [end]);
+  const left = Number.isFinite(end) ? Math.max(0, end - now) : null;
+  const two = (n) => String(n).padStart(2, '0');
+  const parts = left == null ? null : [[two(Math.floor(left / 864e5)), 'days'], [two(Math.floor((left % 864e5) / 36e5)), 'hrs'], [two(Math.floor((left % 36e5) / 6e4)), 'min'], [two(Math.floor((left % 6e4) / 1e3)), 'sec']];
+  return (
+    <div className="edt-fade" style={{ position: 'absolute', inset: 0, background: C.or }}>
+      {p && <div style={{ position: 'absolute', right: 80, top: 90, bottom: 90, width: 860 }}><Img src={p.cutout || sized(p.image, 1600)} fit="contain" style={{ position: 'absolute', inset: 0, background: 'transparent' }} /></div>}
+      <div style={{ position: 'absolute', left: 120, top: 200, width: p ? 900 : 1600, display: 'flex', flexDirection: 'column', gap: 30 }}>
+        <Data color={C.ch} size={22}>{p ? `${p.offerLabel} · in store` : (banner.title || 'In store')}</Data>
+        <Display size={p ? 140 : 150} style={{ lineHeight: 0.92, whiteSpace: 'pre-line' }}>{p ? `${shortName(p)} at\n${formatPrice(p.price)}` : (banner.text || banner.title)}</Display>
+        {p && p.compareAt > p.price && <Text size={40}><span style={{ textDecoration: 'line-through' }}>{formatPrice(p.compareAt)}</span>{` · save ${formatPrice(p.compareAt - p.price)}`}</Text>}
+        {parts && (
+          <div style={{ display: 'flex', gap: 16, marginTop: 10 }}>
+            {parts.map(([v, u]) => (
+              <div key={u} style={{ width: 150, height: 150, background: C.ch, color: C.wh, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+                <span style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontWeight: 300, fontSize: 72, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>{v}</span>
+                <Data color={C.dune} size={16}>{u}</Data>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
