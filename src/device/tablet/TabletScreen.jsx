@@ -211,7 +211,16 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
 // The welcome screen, in the style picked for this tablet (Stores & screens → tablet → Welcome screen).
 export function Attract({ style = 'video', products = [], reels = [], ...rest }) {
   const withPic = products.filter((p) => p.cutout || p.image);
+  const upright = usePortrait();
   if (style === 'reels' && reels.length) return <AttractReels reels={reels} {...rest} />;
+  // An upright screen plays one video at a time, full screen, sliding up to the
+  // next when it ends (vertical videos first).
+  if (upright && (style === 'video' || style === 'videoCard' || style === 'reels')) {
+    const vids = rest.videos || [];
+    const tall = vids.filter(isPortraitVideo);
+    const list = reels.length ? reels : (tall.length ? tall : vids);
+    if (list.length) return <AttractReels reels={list} {...rest} />;
+  }
   const offerOn = products.find((p) => p.offerLabel);
   if (style === 'products' && withPic.length) return <AttractProducts products={withPic} {...rest} />;
   if (style === 'offer' && (offerOn || rest.banner)) return <AttractOffer product={offerOn} {...rest} />;
@@ -240,16 +249,27 @@ function useCycle(n, ms) {
 // tablet mounted upright; on a horizontal tablet the reel sits in the middle.
 function AttractReels({ reels, productById, look, onTouch }) {
   const [i, setI] = useState(0);
+  const [prev, setPrev] = useState(null); // the reel sliding out
   const v = reels[i % reels.length];
   const p = (v?.productIds || []).map((id) => productById.get(id)).find(Boolean);
-  const next = () => setI((x) => (x + 1) % reels.length);
+  const next = () => { setPrev(i % reels.length); setI((x) => (x + 1) % reels.length); };
+  useEffect(() => { if (prev === null) return undefined; const t = setTimeout(() => setPrev(null), 700); return () => clearTimeout(t); }, [prev]);
+  const old = prev === null ? null : reels[prev];
   // A reel that never ends (or won't play) still moves on after a minute.
   useEffect(() => { const t = setTimeout(next, Math.max(15, Math.min(90, (v?.duration || 30) + 2)) * 1000); return () => clearTimeout(t); }, [i]); // eslint-disable-line react-hooks/exhaustive-deps
   const portrait = typeof window !== 'undefined' && window.innerHeight > window.innerWidth;
   return (
-    <div onClick={onTouch} style={{ position: 'absolute', inset: 0, background: '#000', cursor: 'pointer' }}>
-      {v.thumb && <Img src={v.thumb} style={{ position: 'absolute', inset: -40, filter: 'blur(40px) brightness(.5)', transform: 'scale(1.1)' }} />}
-      <Clip key={v.id} url={v.url} poster={v.thumb} muted playing loop={reels.length < 2} onEnded={reels.length > 1 ? next : undefined} fit={portrait ? 'cover' : 'contain'} className="edt-fade" style={{ position: 'absolute', inset: 0, background: 'transparent' }} />
+    <div onClick={onTouch} style={{ position: 'absolute', inset: 0, background: '#000', cursor: 'pointer', overflow: 'hidden' }}>
+      <style>{'@keyframes edt-reel-in { from { transform: translateY(100%) } to { transform: none } } @keyframes edt-reel-out { from { transform: none } to { transform: translateY(-100%) } }'}</style>
+      {old && old.id !== v.id && (
+        <div key={`out-${prev}`} style={{ position: 'absolute', inset: 0, animation: 'edt-reel-out .65s cubic-bezier(.4,0,.2,1) both' }}>
+          {old.thumb && <Img src={old.thumb} fit={portrait ? 'cover' : 'contain'} style={{ position: 'absolute', inset: 0, background: '#000' }} />}
+        </div>
+      )}
+      <div key={`in-${i}`} style={{ position: 'absolute', inset: 0, animation: prev !== null ? 'edt-reel-in .65s cubic-bezier(.4,0,.2,1) both' : 'none' }}>
+        {v.thumb && <Img src={v.thumb} style={{ position: 'absolute', inset: -40, filter: 'blur(40px) brightness(.5)', transform: 'scale(1.1)' }} />}
+        <Clip key={v.id} url={v.url} poster={v.thumb} muted playing loop={reels.length < 2} onEnded={reels.length > 1 ? next : undefined} fit={portrait ? 'cover' : 'contain'} style={{ position: 'absolute', inset: 0, background: 'transparent' }} />
+      </div>
       <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(19,19,19,.8) 0%, rgba(19,19,19,0) 35%), linear-gradient(to bottom, rgba(19,19,19,.5) 0%, rgba(19,19,19,0) 14%)', pointerEvents: 'none' }} />
       <div style={{ position: 'absolute', top: 32, left: 32 }}><Wordmark height={20} color={C.wh} /></div>
       <div style={{ position: 'absolute', top: 30, right: 32 }}><Dashes n={reels.length} at={i} /></div>
