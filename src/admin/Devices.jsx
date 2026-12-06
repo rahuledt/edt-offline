@@ -335,6 +335,9 @@ function DeviceSheet({ device: d, data, reload, onClose, cmd }) {
                 </Select>
               </Field>
             )}
+            {cfg.welcome !== false && ['video', 'videoCard', undefined, null, ''].includes(cfg.welcomeStyle) && (
+              <Field label="Loop to play" hint="Make and edit loops on the Loops page. “All videos” mixes every video in the library.">{loopSelect(cfg.attractLoopId, (v) => set({ attractLoopId: v }))}</Field>
+            )}
             {cfg.welcome !== false && cfg.welcomeStyle === 'reels' && (
               <Field label="Reels of these products" hint={`Plays every vertical video in the library tagged with the products picked here. None picked = every product. ${(cfg.reelProductIds || []).length ? '' : 'Showing all products now.'}`}>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -356,6 +359,7 @@ function DeviceSheet({ device: d, data, reload, onClose, cmd }) {
             <Field label={cfg.welcome === false ? 'The tablet opens on' : 'A touch on the welcome screen opens'} hint="Pick one module to make this a dedicated tablet (e.g. a SUKI hair-test station). Visitors can still go back to the menu.">
               <Select value={cfg.startScreen || 'menu'} onChange={(e) => set({ startScreen: e.target.value })}>
                 <option value="menu">The menu (all modules)</option>
+                <option value="suki">SUKI Care home (hair test, heat test, SUKI, compare, videos)</option>
                 {[['products', 'Products'], ['watch', 'Watch'], ['hair', 'SUKI hair test'], ['booth', 'Anime portrait'], ['heat', 'SUKI heat test']].filter(([k]) => cfg.modules[k]).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </Select>
             </Field>
@@ -363,7 +367,6 @@ function DeviceSheet({ device: d, data, reload, onClose, cmd }) {
           </Section>
           <LightsSection d={d} cfg={cfg} set={set} products={products} cmd={cmd} />
           <Section title="Attract loop & TV">
-            <Field label="When nobody is using the tablet, play">{loopSelect(cfg.attractLoopId, (v) => set({ attractLoopId: v }))}</Field>
             <Field label="Linked TV"><Select value={linked} onChange={(e) => setLinked(e.target.value)}><option value="">No TV</option>{tvs.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></Field>
             <SwitchRow label="Opening a product plays it on the TV" on={cfg.sendToTv} onChange={(v) => set({ sendToTv: v })} />
             <SwitchRow label="Show hair-test routines on the TV" sub="Routine only — never names or photos" on={cfg.hairOnTv} onChange={(v) => set({ hairOnTv: v })} />

@@ -35,7 +35,9 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
   const m = config.modules;
   const look = bundle.appearance || resolveAppearance({}, {}, store?.name);
 
-  const startView = config.startScreen && config.startScreen !== 'menu' && m[config.startScreen] ? config.startScreen : 'home';
+  // 'suki' = the SUKI Care home screen (shown wherever the menu would be).
+  const sukiHome = config.startScreen === 'suki';
+  const startView = config.startScreen && config.startScreen !== 'menu' && !sukiHome && m[config.startScreen] ? config.startScreen : 'home';
   const restView = config.welcome === false ? startView : 'attract';
   const [route, setRoute] = useState(() => ({ view: restView, rest: true }));
   const [webOpen, setWebOpen] = useState(false); // website page shown over the app
@@ -191,7 +193,7 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
     case 'hair': body = <HairTest {...ctx} api={api} setBusyFlow={setBusyFlow} />; break;
     case 'booth': body = <Booth {...ctx} api={api} setBusyFlow={setBusyFlow} />; break;
     case 'heat': body = <HeatTest {...ctx} api={api} setBusyFlow={setBusyFlow} />; break;
-    default: body = <Home {...ctx} modules={m} featured={featured} />;
+    default: body = sukiHome ? <SukiHome {...ctx} modules={m} /> : <Home {...ctx} modules={m} featured={featured} />;
   }
 
   return (
@@ -533,6 +535,62 @@ export function Home({ modules, go, tv, products, library, store, featured, look
         </div>
       )}
       {!shelf.length && !acts.length && <div style={{ padding: '0 32px' }}><Text color={C.clay}>Nothing is switched on for this tablet yet — turn on modules in the dashboard.</Text></div>}
+      </div>
+    </div>
+  );
+}
+
+// ---------- SUKI Care home ----------
+// A home screen for a SUKI station: the hair test front and centre, with the
+// heat test, the product, its comparison and customers' videos around it.
+export function SukiHome({ modules, go, tv, products, library, look, banner, openProduct }) {
+  const P = usePortrait();
+  const suki = products.find((p) => /suki/i.test(p.title || '')) || products.find((p) => p.category === 'beauty');
+  const vids = suki ? (library || []).filter((v) => (v.productIds || []).includes(suki.id)) : [];
+  const t = look.texts || {};
+  const tiles = [
+    modules.heat && { id: 'heat', title: 'See the heat', sub: 'A regular dryer vs SUKI, on a thermal camera', icon: Thermometer, go: () => go('heat') },
+    suki && { id: 'product', title: 'Meet SUKI', sub: [formatPrice(suki.price), suki.offerLabel].filter(Boolean).join(' · '), icon: ArrowRight, go: () => openProduct(suki) },
+    suki && (suki.specs || []).length > 0 && { id: 'compare', title: 'How SUKI compares', sub: 'Next to fixed-heat and international dryers', icon: LayoutGrid, go: () => go('compare', { product: suki }) },
+    modules.watch && vids.length > 0 && { id: 'watch', title: 'Real hair, real people', sub: `${vids.length} videos from SUKI owners`, icon: Clapperboard, go: () => go('watch', { filter: suki.id }) },
+  ].filter(Boolean);
+  const hero = (
+    <div style={{ position: 'relative', background: C.wh, overflow: 'hidden', ...(P ? { height: 420, flex: 'none' } : { flex: '0 0 40%' }) }}>
+      {suki && <Img src={suki.cutout || sized(suki.image, 1200)} fit="contain" pos="center bottom" style={{ position: 'absolute', inset: '40px 40px 24px', background: 'transparent' }} />}
+      {suki?.offerLabel && <div style={{ position: 'absolute', left: 24, top: 24 }}><OfferLine product={suki} /></div>}
+    </div>
+  );
+  return (
+    <div style={{ position: 'absolute', inset: 0, background: C.ch, color: C.wh }}>
+      <TopBar dark tv={tv} right={modules.products ? <button type="button" onClick={() => go('products')} className="edt-press" style={{ ...MONO, height: 36, padding: '0 14px', background: 'transparent', color: C.wh, border: '1px solid #3A3A36', fontSize: 11, textTransform: 'uppercase', cursor: 'pointer' }}>All products</button> : null} />
+      <div style={{ position: 'absolute', left: 32, right: 32, top: 92, bottom: 32, display: 'flex', flexDirection: P ? 'column' : 'row', gap: 32 }}>
+        {P && hero}
+        <div className="edt-in" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 18 }}>
+          {banner ? <OfferBanner offer={banner} dark /> : <Eyebrow color={C.lime}>{t.sukiEyebrow || 'SUKI · The Care-Dryer™'}</Eyebrow>}
+          <Display size={P ? 60 : 54} color={C.wh} style={{ whiteSpace: 'pre-line' }}>{t.sukiHeadline || 'Every hair is different.\nSo is the care.'}</Display>
+          <Text size={17} color={C.dune} lh={1.45} style={{ maxWidth: 520 }}>{t.sukiSub || 'Three minutes, a hair scope and seven questions: get the SUKI routine made for your hair.'}</Text>
+          {modules.hair && (
+            <button type="button" onClick={() => go('hair')} className="edt-press" style={{ ...MONO, alignSelf: P ? 'stretch' : 'flex-start', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 24, height: 76, padding: '0 28px', background: C.lime, color: C.ch, border: 0, fontSize: 16, fontWeight: 600, textTransform: 'uppercase', cursor: 'pointer', marginTop: 6 }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 14 }}><ScanSearch size={24} strokeWidth={1.6} />Take the hair test · 3 min</span><ArrowRight size={22} />
+            </button>
+          )}
+          <div style={{ marginTop: 'auto', display: 'grid', gridTemplateColumns: P || tiles.length > 2 ? '1fr 1fr' : `repeat(${Math.max(1, tiles.length)}, 1fr)`, gap: 12 }}>
+            {tiles.map((it, k) => {
+              const Icon = it.icon;
+              return (
+                <button key={it.id} type="button" onClick={it.go} className="edt-press edt-in"
+                  style={{ animationDelay: `${150 + k * 60}ms`, minWidth: 0, display: 'flex', alignItems: 'center', gap: 14, minHeight: 84, padding: '14px 18px', border: '1px solid #3A3A36', background: 'rgba(255,255,255,.04)', color: C.wh, textAlign: 'left', cursor: 'pointer' }}>
+                  <Icon size={24} strokeWidth={1.5} color={C.lime} style={{ flex: 'none' }} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <Text size={19} color={C.wh} lh={1.2}>{it.title}</Text>
+                    <Text size={13} color={C.dune} lh={1.3} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.sub}</Text>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        {!P && hero}
       </div>
     </div>
   );
