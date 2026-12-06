@@ -47,7 +47,7 @@ export function OfferLine({ product: p, size = 11, h = 22 }) {
 // The product on white: its cut-out standing on a thin floor line, or the main photo when there's no cut-out.
 export function ProductPicture({ product: p, width = 560, style, children }) {
   return (
-    <div style={{ position: 'relative', borderBottom: `1px solid ${C.line}`, ...style }}>
+    <div style={{ position: 'relative', ...style }}>
       <Img src={p.cutout || sized(p.image, width)} fit="contain" pos="center bottom" style={{ position: 'absolute', inset: p.cutout ? '8% 8% 0' : '6%', background: 'transparent' }} />
       {children}
     </div>
