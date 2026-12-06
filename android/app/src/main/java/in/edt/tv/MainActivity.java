@@ -82,6 +82,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Show over the lock screen and wake the screen, so a restart (update,
+        // power cut) comes straight back to the store app.
+        if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true); }
+        else getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON | android.view.WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);
         prefs = getSharedPreferences("edt", MODE_PRIVATE);
         // Brightness as last set from the dashboard (Stores & screens → tablet → Screen brightness).
         int bright = prefs.getInt("brightness", -1);

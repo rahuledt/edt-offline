@@ -79,7 +79,13 @@ public final class Updater {
                     confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     try { context.startActivity(confirm); } catch (Exception ignored) { }
                 }
-            } else if (status != PackageInstaller.STATUS_SUCCESS) {
+            } else if (status == PackageInstaller.STATUS_SUCCESS) {
+                // The new version is in: open it again straight away (a silent update
+                // otherwise leaves the tablet on the lock screen or launcher).
+                Intent open = new Intent(context, MainActivity.class);
+                open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                try { context.startActivity(open); } catch (Exception ignored) { }
+            } else {
                 String msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
                 Toast.makeText(context, "Update not installed" + (msg != null ? ": " + msg : ""), Toast.LENGTH_LONG).show();
             }
