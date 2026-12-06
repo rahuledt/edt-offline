@@ -99,7 +99,7 @@ export default function Look({ data, reload }) {
             <Eyebrow>Wallpapers</Eyebrow>
             {WALLPAPERS.map((w) => (
               <Wallpaper key={w.key} w={w} value={draft.wallpapers[w.key]} fallback={inherited.wallpapers[w.key]} busy={busy === w.key}
-                onFile={(f) => upload(w.key, f)} onReset={() => clearKey('wallpapers', w.key)} onFocus={() => setScreen(w.key === 'booth' ? 'booth' : w.key === 'hair' ? 'hair' : w.key)} />
+                onFile={(f) => upload(w.key, f)} onReset={() => clearKey('wallpapers', w.key)} onFocus={() => setScreen(w.key === 'booth' ? 'booth' : w.key === 'hair' || w.key === 'suki' ? 'hair' : w.key)} />
             ))}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -110,7 +110,7 @@ export default function Look({ data, reload }) {
                 <Field key={t.key} label={t.label} hint={t.hint}>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
                     <P value={draft.texts[t.key] ?? ''} placeholder={(scope === 'all' ? t.def : inherited.texts[t.key]) || ''} rows={2}
-                      onFocus={() => setScreen(t.key.startsWith('home') ? 'home' : t.key.startsWith('attract') ? 'attract' : t.key.startsWith('hair') ? 'hair' : 'booth')}
+                      onFocus={() => setScreen(t.key.startsWith('home') ? 'home' : t.key.startsWith('attract') ? 'attract' : t.key.startsWith('hair') || t.key.startsWith('suki') ? 'hair' : 'booth')}
                       onChange={(e) => setText(t.key, e.target.value)} style={t.multiline ? { minHeight: 64 } : undefined} />
                     {draft.texts[t.key] !== undefined && <Btn kind="light" h={44} icon={<RotateCcw size={14} />} title="Use default" onClick={() => clearKey('texts', t.key)} />}
                   </div>

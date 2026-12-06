@@ -554,9 +554,11 @@ export function SukiHome({ modules, go, tv, products, library, look, banner, ope
     suki && (suki.specs || []).length > 0 && { id: 'compare', title: 'How SUKI compares', sub: 'Next to fixed-heat and international dryers', icon: LayoutGrid, go: () => go('compare', { product: suki }) },
     modules.watch && vids.length > 0 && { id: 'watch', title: 'Real hair, real people', sub: `${vids.length} videos from SUKI owners`, icon: Clapperboard, go: () => go('watch', { filter: suki.id }) },
   ].filter(Boolean);
+  const pic = look.wallpapers?.suki; // Look & text → SUKI Care home picture; empty = the cut-out
   const hero = (
     <div style={{ position: 'relative', background: C.wh, overflow: 'hidden', ...(P ? { height: 420, flex: 'none' } : { flex: '0 0 40%' }) }}>
-      {suki && <Img src={suki.cutout || sized(suki.image, 1200)} fit="contain" pos="center bottom" style={{ position: 'absolute', inset: '40px 40px 24px', background: 'transparent' }} />}
+      {pic ? <Img src={sized(pic, 1400)} style={{ position: 'absolute', inset: 0 }} />
+        : suki && <Img src={suki.cutout || sized(suki.image, 1200)} fit="contain" pos="center bottom" style={{ position: 'absolute', inset: '40px 40px 24px', background: 'transparent' }} />}
       {suki?.offerLabel && <div style={{ position: 'absolute', left: 24, top: 24 }}><OfferLine product={suki} /></div>}
     </div>
   );
