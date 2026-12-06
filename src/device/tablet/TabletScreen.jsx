@@ -116,12 +116,15 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
 
   const productById = useMemo(() => new Map(applyOffers(bundle.allProducts || bundle.products || [], live).map((p) => [p.id, p])), [bundle.allProducts, bundle.products, live]);
   // Bluetooth lights under the products: the open product's light glows up, the rest stay dim.
-  const litId = route.view === 'product' ? route.product?.id : null;
-  const lightsKey = JSON.stringify([config.lights, config.lightIdle, config.lightActive]);
+  // A product counts as open on its page, its compare screen and its videos.
+  const litId = ['product', 'compare', 'videos'].includes(route.view) ? route.product?.id || null : null;
+  const lightsKey = JSON.stringify([config.lights, config.lightDefault, config.lightIdle, config.lightActive]);
   useEffect(() => {
     const list = (config.lights || []).filter((l) => l.address && l.productId);
     if (!list.length || !lightsSupported()) return;
-    for (const l of list) fadeLight(l, l.productId === litId ? (config.lightActive ?? 100) : (config.lightIdle ?? 10));
+    const idle = config.lightIdle ?? 10;
+    const resting = config.lightDefault ?? idle; // nothing open: every light at the default level
+    for (const l of list) fadeLight(l, !litId ? resting : l.productId === litId ? (config.lightActive ?? 100) : idle);
   }, [litId, lightsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openProduct = (p) => { showOnTv(p); track('product', { productId: p.id }); go('product', { product: productById.get(p.id) || p }); };

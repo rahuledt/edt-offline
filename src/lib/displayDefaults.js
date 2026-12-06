@@ -26,7 +26,8 @@ export const TABLET_DEFAULTS = {
   hairOnTv: true,           // show the hair routine (never names or photos) on the TV
   feature: null,
   lights: [],               // Bluetooth LED strips: [{ address, name, productId }]
-  lightIdle: 10,            // brightness (%) while a light's product isn't open
+  lightDefault: null,       // brightness (%) of every light while no product is open (null = same as lightIdle)
+  lightIdle: 10,            // brightness (%) of the other lights while a product is open
   lightActive: 100,         // brightness (%) while it is
 };
 

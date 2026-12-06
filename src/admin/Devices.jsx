@@ -173,6 +173,13 @@ function LightsSection({ d, cfg, set, products, cmd }) {
   // Change the look and show it on the strip straight away.
   const sendLater = useRef(null);
   const look = (row, change) => { const next = patch(row, change); clearTimeout(sendLater.current); sendLater.current = setTimeout(() => cmd(d, 'lightLook', { light: next }), 250); };
+  const slider = (label, value, key) => (
+    <label style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 1fr) 2fr 56px', gap: 12, alignItems: 'center' }}>
+      <Text size={13}>{label}</Text>
+      <input type="range" min={0} max={100} step={5} value={value} onChange={(e) => set({ [key]: Number(e.target.value) })} style={{ width: '100%', accentColor: C.ch }} />
+      <Data size={12} color={C.ch} style={{ textAlign: 'right' }}>{value === 0 ? 'Off' : `${value}%`}</Data>
+    </label>
+  );
   const levels = (list, value, key) => (
     <Select value={value} onChange={(e) => set({ [key]: Number(e.target.value) })}>{list.map((v) => <option key={v} value={v}>{v === 0 ? 'Off' : `${v}%`}</option>)}</Select>
   );
@@ -216,8 +223,13 @@ function LightsSection({ d, cfg, set, products, cmd }) {
       ))}
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
         <Btn kind={rows.length ? 'dark' : 'light'} h={40} icon={looking ? null : <Plus size={14} />} disabled={looking} onClick={find}>{looking ? 'Looking… about 10 seconds' : rows.length ? 'Add more lights' : 'Find lights'}</Btn>
-        <Field label="Other products’ lights" style={{ flex: '1 1 140px' }}>{levels([0, 5, 10, 20, 30], cfg.lightIdle ?? 10, 'lightIdle')}</Field>
-        <Field label="Open product’s light" style={{ flex: '1 1 140px' }}>{levels([50, 75, 100], cfg.lightActive ?? 100, 'lightActive')}</Field>
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: 16, background: C.star }}>
+        <Text size={14} weight={500}>Brightness</Text>
+        {slider('All lights, when no product is open', cfg.lightDefault ?? cfg.lightIdle ?? 10, 'lightDefault')}
+        {slider('The product that’s open', cfg.lightActive ?? 100, 'lightActive')}
+        {slider('All other lights, while a product is open', cfg.lightIdle ?? 10, 'lightIdle')}
+        <Data size={10}>Press Save to send the new levels to the tablet.</Data>
       </div>
       {note && <Text size={13} color={C.clay}>{note}</Text>}
     </Section>
