@@ -99,6 +99,14 @@ function ProductSheet({ product: p, videos, onClose, reload }) {
   const [cutout, setCutout] = useState(p.cutout_url || '');
   const [dropped, setDropped] = useState([]);
   const save = async () => {
+    // Someone else (or Claude) may have changed this product since this page was opened.
+    // Don't silently overwrite their changes with the older copy shown here.
+    const WATCH = { specs: 'comparison', compare_label: 'comparison', compare_label2: 'comparison', compare_image: 'comparison pictures', compare_image2: 'comparison pictures', gallery: 'photos', cutout_url: 'cut-out', title: 'name', price: 'price', tagline: 'tagline', bullets: 'key points', reports: 'test reports' };
+    const { data: now } = await supabase.from('products').select(Object.keys(WATCH).join(',')).eq('id', p.id).maybeSingle();
+    if (now) {
+      const changed = [...new Set(Object.keys(WATCH).filter((k) => JSON.stringify(now[k] ?? null) !== JSON.stringify(p[k] ?? null)).map((k) => WATCH[k]))];
+      if (changed.length && !window.confirm(`This product’s ${changed.join(', ')} changed since you opened it. Saving now replaces those changes with what’s on this page.\n\nPress Cancel, then reload the dashboard to see the latest.`)) return;
+    }
     must(await supabase.from('products').update({
       title: f.title.trim() || null, tagline: f.tagline.trim() || null, price: f.price === '' ? null : Number(f.price), image_url: null,
       gallery: custom ? gallery : [],
