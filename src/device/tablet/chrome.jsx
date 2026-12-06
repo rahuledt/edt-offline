@@ -3,6 +3,14 @@ import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Monitor, MonitorOff, BatteryCharging, BatteryFull, BatteryMedium, BatteryLow, BatteryWarning } from 'lucide-react';
 import { C, Wordmark, Data, Dot } from '../../ui/kit.jsx';
 
+// The tablet held upright (vertical mount): screens switch to their vertical layout.
+export function usePortrait() {
+  const get = () => (typeof window !== 'undefined' ? window.innerHeight > window.innerWidth : false);
+  const [p, setP] = useState(get);
+  useEffect(() => { const on = () => setP(get()); window.addEventListener('resize', on); return () => window.removeEventListener('resize', on); }, []);
+  return p;
+}
+
 // ---------- shared chrome ----------
 export function TopBar({ dark, left, right, tv, showTv = true }) {
   const fg = dark ? C.wh : C.ch;

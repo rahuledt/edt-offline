@@ -331,9 +331,21 @@ function DeviceSheet({ device: d, data, reload, onClose, cmd }) {
                   <option value="still">Still picture (Look &amp; text → Attract wallpaper)</option>
                   <option value="products">Product slideshow</option>
                   <option value="offer">Offer poster with countdown</option>
+                  <option value="reels">Reels: customers’ vertical videos, full screen</option>
                 </Select>
               </Field>
             )}
+            {cfg.welcome !== false && cfg.welcomeStyle === 'reels' && (
+              <Field label="Reels of these products" hint={`Plays every vertical video in the library tagged with the products picked here. None picked = every product. ${(cfg.reelProductIds || []).length ? '' : 'Showing all products now.'}`}>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <Chip on={!(cfg.reelProductIds || []).length} onClick={() => set({ reelProductIds: [] })}>All products</Chip>
+                  {products.map((p) => { const on = (cfg.reelProductIds || []).includes(p.id); return <Chip key={p.id} on={on} onClick={() => set({ reelProductIds: on ? cfg.reelProductIds.filter((x) => x !== p.id) : [...(cfg.reelProductIds || []), p.id] })}>{ptitle(p)}</Chip>; })}
+                </div>
+              </Field>
+            )}
+            <Field label="Screen orientation" hint="How the tablet is mounted. Vertical gives every screen its upright layout; the app holds the screen that way (app 1.0.31 or newer).">
+              <Segmented value={cfg.orientation || 'auto'} onChange={(v) => set({ orientation: v })} options={[['auto', 'Follow the tablet'], ['landscape', 'Horizontal'], ['portrait', 'Vertical']]} />
+            </Field>
             <Field label={cfg.welcome === false ? 'The tablet opens on' : 'A touch on the welcome screen opens'} hint="Pick one module to make this a dedicated tablet (e.g. a SUKI hair-test station). Visitors can still go back to the menu.">
               <Select value={cfg.startScreen || 'menu'} onChange={(e) => set({ startScreen: e.target.value })}>
                 <option value="menu">The menu (all modules)</option>

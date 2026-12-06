@@ -5,7 +5,7 @@ import React, { useMemo } from 'react';
 import { Plus, X, Check } from 'lucide-react';
 import { C, MONO, Data, Display, Text, Tag, Img, Stars } from '../../ui/kit.jsx';
 import { formatPrice, sized } from '../../lib/displayDefaults.js';
-import { TopBar, Back } from './chrome.jsx';
+import { TopBar, Back, usePortrait } from './chrome.jsx';
 
 const shortName = (p) => p.title.replace(/\s+[-–|].*$/, '');
 
@@ -35,7 +35,8 @@ export default function Compare({ product: base, picks, products, productById, t
     if (['no', 'n', '✗', '✕', '×', 'false'].includes(t)) return <span aria-label="No" style={{ width: 30, height: 30, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><X size={20} color={C.clay} strokeWidth={1.6} /></span>;
     return null;
   };
-  const LABEL_W = 340;
+  const V = usePortrait();
+  const LABEL_W = V ? 210 : 340;
   const w = `calc((100% - ${LABEL_W}px) / ${cols.length})`;
 
   return (
@@ -71,7 +72,7 @@ export default function Compare({ product: base, picks, products, productById, t
         </div>
         {labels.map((l) => (
           <div key={l} style={{ display: 'flex', borderBottom: `1px solid ${C.line}` }}>
-            <div style={{ width: LABEL_W, flex: 'none', padding: '16px 16px 16px 0', display: 'flex', alignItems: 'center' }}><Text size={17} weight={600} lh={1.25} style={{ textTransform: 'uppercase', letterSpacing: '0.01em' }}>{l}</Text></div>
+            <div style={{ width: LABEL_W, flex: 'none', padding: '16px 16px 16px 0', display: 'flex', alignItems: 'center' }}><Text size={V ? 15 : 17} weight={600} lh={1.25} style={{ textTransform: 'uppercase', letterSpacing: '0.01em' }}>{l}</Text></div>
             {cols.map((c, k) => <div key={c.id} style={{ width: w, padding: '14px 16px', display: 'flex', alignItems: 'center', borderLeft: `1px solid ${C.line}`, background: k === 0 ? '#FBF7F1' : 'transparent' }}>{cell(val(c, l), k === 0) || <Text size={16} lh={1.35} weight={k === 0 ? 500 : 400} color={c.alt ? C.clay : C.ch}>{val(c, l)}</Text>}</div>)}
           </div>
         ))}

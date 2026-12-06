@@ -6,7 +6,7 @@ import { Camera, Check, QrCode, RefreshCw, ScanSearch } from 'lucide-react';
 import { C, MONO, SANS, Wordmark, Eyebrow, Data, Display, Text, Bar, Tag, Btn, Chip, Dot, Img, Halftone, QR } from '../../ui/kit.jsx';
 import { QUESTIONS, ZONES, recommend, LEVEL_WORD, SCALE_WORD } from '../../lib/suki.js';
 import { deviceApi, loadIdentity } from '../../lib/deviceApi.js';
-import { TopBar, Back } from './chrome.jsx';
+import { TopBar, Back, usePortrait } from './chrome.jsx';
 import { track } from '../track.js';
 
 const hairApi = (action, extra) => deviceApi(action, loadIdentity(), extra, '/api/hair');
@@ -54,11 +54,12 @@ export default function HairTest({ go, products, productById, tv, say, setBusyFl
 // ---------- T07 intro ----------
 export function Intro({ onStart, go, look }) {
   const steps = [['01', 'Seven quick questions', 'Your hair, your routine — 40 seconds'], ['02', 'Three close-ups', 'The scope looks at crown, hairline and temple'], ['03', 'Your SUKI routine', 'Attachment, mode and finish — yours to keep']];
+  const V = usePortrait();
   return (
     <div style={{ position: 'absolute', inset: 0, background: C.ch }}>
-      <Img src={look?.wallpapers?.hair || '/brand/brand-01.jpg'} style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: '44%' }} />
+      <Img src={look?.wallpapers?.hair || '/brand/brand-01.jpg'} style={V ? { position: 'absolute', left: 0, right: 0, top: 0, height: '34%' } : { position: 'absolute', left: 0, top: 0, bottom: 0, width: '44%' }} />
       <TopBar dark showTv={false} left={<Back dark label="Home" onClick={() => go('home')} />} />
-      <div className="edt-in" style={{ position: 'absolute', left: 'calc(44% + 64px)', right: 48, top: 104, bottom: 40, display: 'flex', flexDirection: 'column', gap: 22 }}>
+      <div className="edt-in" style={{ position: 'absolute', left: V ? 48 : 'calc(44% + 64px)', right: 48, top: V ? 'calc(34% + 40px)' : 104, bottom: 40, display: 'flex', flexDirection: 'column', gap: 22 }}>
         <Eyebrow color={C.lime}>SUKI · Care-Dry test</Eyebrow>
         <Display size={50} color={C.wh} style={{ whiteSpace: 'pre-line' }}>{look?.texts?.hairHeadline || 'Every hair is different.\nSo is the care.'}</Display>
         <div style={{ borderBottom: `1px solid ${C.lineD}` }}>
@@ -280,6 +281,7 @@ function Analysing({ shots }) {
   const lines = ['Counting strands', 'Looking at strand thickness', 'Checking for flakes and oil', 'Matching your answers', 'Building your SUKI routine'];
   const [k, setK] = useState(0);
   useEffect(() => { const t = setInterval(() => setK((x) => Math.min(lines.length - 1, x + 1)), 2600); return () => clearInterval(t); }, [lines.length]);
+  const V = usePortrait();
   return (
     <div style={{ position: 'absolute', inset: 0, background: C.star }}>
       <Halftone color={C.lime} style={{ left: -120, top: -60, width: 820, height: 920 }} />
@@ -292,7 +294,7 @@ function Analysing({ shots }) {
           </div>
         ))}
       </div>
-      <div style={{ position: 'absolute', left: '53%', right: 56, top: 140, bottom: 56, display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div style={{ position: 'absolute', left: V ? 56 : '53%', right: 56, top: V ? 480 : 140, bottom: 56, display: 'flex', flexDirection: 'column', gap: 18 }}>
         <Eyebrow>SUKI · Care-Dry test</Eyebrow>
         <Display size={56}>Reading your<br />close-ups.</Display>
         <div style={{ borderBottom: `1px solid ${C.line}`, marginTop: 12 }}>
@@ -318,10 +320,11 @@ function Result({ result, answers, error, tv, suki, go, onRetake, onHome }) {
     ['Flaking', SCALE_WORD[r.flaking] ?? '—'], ['Oil at the roots', SCALE_WORD[r.oil] ?? '—'],
   ] : [];
   const note = r?.perZone?.find((z) => z.note)?.note;
+  const V = usePortrait(); // upright: close-ups on top, routine below
   return (
     <div style={{ position: 'absolute', inset: 0 }}>
       <TopBar tv={tv} left={<Back label="Retake close-ups" onClick={onRetake} />} />
-      <div className="edt-in" style={{ position: 'absolute', left: 32, top: 100, bottom: 32, width: 'calc(42% - 48px)', display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div className="edt-in" style={V ? { position: 'absolute', left: 32, right: 32, top: 96, height: 'calc(42% - 110px)', overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 12 } : { position: 'absolute', left: 32, top: 100, bottom: 32, width: 'calc(42% - 48px)', display: 'flex', flexDirection: 'column', gap: 16 }}>
         <Eyebrow>Your close-ups</Eyebrow>
         {r ? (
           <>
@@ -339,7 +342,7 @@ function Result({ result, answers, error, tv, suki, go, onRetake, onHome }) {
         )}
         <Text size={12} color={C.clay} lh={1.45} style={{ marginTop: 'auto' }}>Not a diagnosis. Readings come from close-ups and only guide your drying routine — they’re not a medical opinion.</Text>
       </div>
-      <div style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: '58%', background: C.ch, padding: '96px 40px 32px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={V ? { position: 'absolute', left: 0, right: 0, bottom: 0, height: '58%', background: C.ch, padding: '40px 40px 32px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 12 } : { position: 'absolute', right: 0, top: 0, bottom: 0, width: '58%', background: C.ch, padding: '96px 40px 32px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 12 }}>
         <Eyebrow color={C.lime}>Your SUKI routine</Eyebrow>
         <Display size={46} color={C.wh}>{routine.attachment}<br />+ CareDry™</Display>
         <Data color={C.dune} size={11}>{routine.profile}</Data>
@@ -363,6 +366,7 @@ function Result({ result, answers, error, tv, suki, go, onRetake, onHome }) {
 
 // ---------- T12 take home ----------
 function TakeHome({ result, say, onDone, onBack }) {
+  const V = usePortrait();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [consent, setConsent] = useState(false);
@@ -381,14 +385,14 @@ function TakeHome({ result, say, onDone, onBack }) {
   return (
     <div style={{ position: 'absolute', inset: 0 }} onPointerDown={touch}>
       <TopBar showTv={false} left={<Back label="Your routine" onClick={onBack} />} />
-      <div className="edt-in" style={{ position: 'absolute', left: 32, top: 104, width: 520, display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div className="edt-in" style={{ position: 'absolute', left: 32, top: 104, width: V ? 'auto' : 520, right: V ? 32 : 'auto', display: 'flex', flexDirection: 'column', gap: 18 }}>
         <Eyebrow>Take it home</Eyebrow>
         <Display size={54}>Scan to keep<br />your routine.</Display>
         <Text size={17} color={C.clay} lh={1.45}>Opens on your phone — routine, readings and SUKI settings. Nothing to install.</Text>
         {result?.url ? <QR url={result.url} size={250} style={{ border: `1px solid ${C.line}`, padding: 8 }} /> : <Text color={C.clay}>The QR code needs the internet — ask our team to note your routine.</Text>}
       </div>
       {result?.id && (
-        <div style={{ position: 'absolute', right: 32, top: 104, width: 540, background: C.star, padding: 28, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ position: 'absolute', right: 32, top: V ? 640 : 104, width: V ? 'auto' : 540, left: V ? 32 : 'auto', background: C.star, padding: 28, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 16 }}>
           {sent ? (
             <>
               <Eyebrow color={C.ch}>Done</Eyebrow>

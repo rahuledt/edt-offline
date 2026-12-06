@@ -4,7 +4,7 @@ import { BadgeCheck, ChevronDown, ChevronUp, Clapperboard, Columns3, FileText, G
 import { C, MONO, Eyebrow, Data, Display, Text, Bar, Tag, Btn, Chip, Img, QR, Stars } from '../../ui/kit.jsx';
 import { formatPrice, sized } from '../../lib/displayDefaults.js';
 import { Clip, Thumb, fmtDuration, creditOf } from '../media.jsx';
-import { TopBar, Back } from './chrome.jsx';
+import { TopBar, Back, usePortrait } from './chrome.jsx';
 import { canOpenWeb } from '../openWeb.js';
 import { track } from '../track.js';
 
@@ -58,6 +58,7 @@ export function ProductPicture({ product: p, width = 560, style, children }) {
 export function ProductGrid({ products, library, tv, go, openProduct, category }) {
   const cats = useMemo(() => ['all', ...new Set(products.map((p) => p.category))], [products]);
   const shown = products.filter((p) => category === 'all' || p.category === category);
+  const P = usePortrait();
   return (
     <div style={{ position: 'absolute', inset: 0 }}>
       <TopBar tv={tv} left={<Back label="Home" onClick={() => go('home')} />} />
@@ -67,7 +68,7 @@ export function ProductGrid({ products, library, tv, go, openProduct, category }
       </div>
       <div className="edt-scroll" style={{ position: 'absolute', left: 0, right: 0, top: 186, bottom: 0, padding: '0 32px 32px' }}>
         {shown.length === 0 ? <Text color={C.clay}>No products are switched on for this tablet yet — turn some on in the dashboard.</Text> : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0,1fr))', gap: '28px 28px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${P ? 2 : 4}, minmax(0,1fr))`, gap: P ? '36px 24px' : '28px 28px' }}>
             {shown.map((p, k) => {
               return (
                 <button key={p.id} type="button" onClick={() => openProduct(p)} className="edt-press edt-in"
@@ -105,11 +106,12 @@ export function ProductDetail({ product: p, library, tv, go, clearTv, config, sh
   const vids = p.videoIds.map((id) => library.find((v) => v.id === id)).filter(Boolean);
   const pts = points(p);
   const compare = p.compareAt && p.compareAt > p.price ? formatPrice(p.compareAt) : null;
+  const V = usePortrait(); // upright tablet: picture on top, details below
   return (
     <div style={{ position: 'absolute', inset: 0 }}>
-      <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: '48%', background: C.wh, borderRight: `1px solid ${C.line}` }}>
-        <Img key={img} src={sized(img, 1200)} fit="contain" pos={img === p.cutout ? 'center bottom' : 'center'} style={{ position: 'absolute', inset: '80px 40px 112px', background: 'transparent' }} />
-        {img === p.cutout && <div style={{ position: 'absolute', left: 40, right: 40, bottom: 111, height: 1, background: C.line }} />}
+      <div style={V ? { position: 'absolute', left: 0, right: 0, top: 0, height: '40%', background: C.wh, borderBottom: `1px solid ${C.line}` }
+        : { position: 'absolute', left: 0, top: 0, bottom: 0, width: '48%', background: C.wh, borderRight: `1px solid ${C.line}` }}>
+        <Img key={img} src={sized(img, 1200)} fit="contain" pos={img === p.cutout ? 'center bottom' : 'center'} style={{ position: 'absolute', inset: V ? '76px 40px 96px' : '80px 40px 112px', background: 'transparent' }} />
         {pics.length > 1 && (
           <div className="edt-scroll" style={{ position: 'absolute', left: 24, right: 24, bottom: 24, display: 'flex', gap: 10 }}>
             {pics.map((u) => (
@@ -121,7 +123,8 @@ export function ProductDetail({ product: p, library, tv, go, clearTv, config, sh
         )}
       </div>
       <TopBar tv={tv} left={<div style={{ background: C.wh, paddingRight: 10 }}><Back label="Products" onClick={() => { clearTv(); go('products'); }} /></div>} />
-      <div className="edt-in" style={{ position: 'absolute', left: 'calc(48% + 48px)', right: 32, top: 96, bottom: 32, display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div className="edt-in" style={V ? { position: 'absolute', left: 32, right: 32, top: 'calc(40% + 28px)', bottom: 32, display: 'flex', flexDirection: 'column', gap: 18 }
+        : { position: 'absolute', left: 'calc(48% + 48px)', right: 32, top: 96, bottom: 32, display: 'flex', flexDirection: 'column', gap: 18 }}>
         {p.tagline && <Data>{p.tagline}</Data>}
         <Display size={p.title.length > 28 ? 44 : 56}>{shortName(p)}</Display>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 14 }}>
@@ -305,21 +308,23 @@ export function Watch({ library, products, productById, tv, go, openProduct, pla
   const p = v ? productById.get(v.productIds[0]) : null;
   const swipe = useRef(null);
   const next = (d) => setCur((c) => (list.length ? (c + d + list.length) % list.length : 0));
+  const V = usePortrait(); // upright: filters on top, video in the middle, product below
 
   return (
     <div style={{ position: 'absolute', inset: 0, background: C.ch }}>
       <TopBar dark tv={tv} left={<Back dark label="Home" onClick={() => go('home')} />} />
-      <div className="edt-scroll" style={{ position: 'absolute', left: 32, top: 100, bottom: 32, width: 220, display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <Eyebrow color={C.dune} style={{ marginBottom: 10 }}>Watch</Eyebrow>
+      <div className="edt-scroll" style={V ? { position: 'absolute', left: 32, right: 32, top: 88, height: 52, display: 'flex', flexDirection: 'row', gap: 6, overflowX: 'auto', overflowY: 'hidden' }
+        : { position: 'absolute', left: 32, top: 100, bottom: 32, width: 220, display: 'flex', flexDirection: 'column', gap: 4 }}>
+        {!V && <Eyebrow color={C.dune} style={{ marginBottom: 10 }}>Watch</Eyebrow>}
         {[{ id: 'all', name: 'All', n: library.length }, ...groups.map((g) => ({ id: g.p.id, name: shortName(g.p), n: g.n }))].map((g) => (
           <button key={g.id} type="button" onClick={() => go('watch', { filter: g.id })} className="edt-press"
-            style={{ ...MONO, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 48, padding: '0 14px', textAlign: 'left', border: 0, cursor: 'pointer', background: filter === g.id ? C.wh : 'transparent', color: filter === g.id ? C.ch : C.dune, fontWeight: 500, fontSize: 12, textTransform: 'uppercase' }}>
+            style={{ ...MONO, flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 48, padding: '0 14px', textAlign: 'left', border: V && filter !== g.id ? '1px solid #3A3A36' : 0, cursor: 'pointer', background: filter === g.id ? C.wh : 'transparent', color: filter === g.id ? C.ch : C.dune, fontWeight: 500, fontSize: 12, textTransform: 'uppercase' }}>
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{g.name}</span><span style={{ opacity: 0.7 }}>{g.n}</span>
           </button>
         ))}
       </div>
 
-      <div style={{ position: 'absolute', left: 284, top: 96, bottom: 32, width: 394 }}
+      <div style={V ? { position: 'absolute', left: 32, right: 96, top: 156, bottom: 300 } : { position: 'absolute', left: 284, top: 96, bottom: 32, width: 394 }}
         onPointerDown={(e) => { swipe.current = e.clientY; }}
         onPointerUp={(e) => { if (swipe.current !== null && Math.abs(e.clientY - swipe.current) > 60) next(e.clientY < swipe.current ? 1 : -1); swipe.current = null; }}>
         {v ? <Player video={v} onEnded={() => next(1)} style={{ position: 'absolute', inset: 0 }} /> : (
@@ -327,17 +332,18 @@ export function Watch({ library, products, productById, tv, go, openProduct, pla
         )}
       </div>
       {list.length > 1 && (
-        <div style={{ position: 'absolute', left: 694, top: 96, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div style={{ position: 'absolute', ...(V ? { right: 32, top: 156 } : { left: 694, top: 96 }), display: 'flex', flexDirection: 'column', gap: 8 }}>
           <button type="button" aria-label="Previous video" onClick={() => next(-1)} style={{ ...iconBtn, border: `1px solid #3A3A36` }}><ChevronUp size={22} color={C.wh} /></button>
           <button type="button" aria-label="Next video" onClick={() => next(1)} style={{ ...iconBtn, border: `1px solid #3A3A36` }}><ChevronDown size={22} color={C.wh} /></button>
           <Data color={C.muteD} size={10} style={{ textAlign: 'center' }}>{`${cur + 1}/${list.length}`}</Data>
         </div>
       )}
 
-      <div style={{ position: 'absolute', right: 32, top: 100, width: 330, display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div style={V ? { position: 'absolute', left: 32, right: 32, bottom: 32, height: 248, display: 'flex', flexDirection: 'column', gap: 10 }
+        : { position: 'absolute', right: 32, top: 100, width: 330, display: 'flex', flexDirection: 'column', gap: 14 }}>
         {p ? (
-          <div className="edt-in" key={p.id} style={{ background: C.wh, padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <Img src={sized(p.image, 640)} fit="contain" style={{ width: '100%', height: 210, background: C.star }} />
+          <div className="edt-in" key={p.id} style={V ? { background: C.wh, padding: 16, display: 'grid', gridTemplateColumns: '150px 1fr', gridTemplateRows: 'auto auto 1fr', columnGap: 18, rowGap: 8 } : { background: C.wh, padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <Img src={p.cutout || sized(p.image, 640)} fit="contain" style={V ? { width: 150, height: 150, gridRow: '1 / 4', background: C.wh } : { width: '100%', height: 210, background: C.wh }} />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}><Text size={20} weight={500} lh={1.2}>{shortName(p)}</Text><Data color={C.ch} size={13}>{formatPrice(p.price)}</Data></div>
             {p.tagline && <Text size={14} color={C.clay} lh={1.4}>{p.tagline}</Text>}
             {p.category === 'beauty'

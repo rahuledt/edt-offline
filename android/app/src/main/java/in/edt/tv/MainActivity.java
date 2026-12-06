@@ -83,6 +83,10 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences("edt", MODE_PRIVATE);
+        // Start the way this tablet was last set (Stores & screens → tablet → Screen orientation).
+        String o = prefs.getString("orientation", "auto");
+        if ("portrait".equals(o)) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
+        else if ("landscape".equals(o)) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         createWebView();
         loadApp();
@@ -330,6 +334,16 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String bleStatus() { return lights == null ? "{}" : lights.status(); }
         @JavascriptInterface public void bleScan() { if (lights != null) lights.scan(); }
         @JavascriptInterface public void bleKeep(String addresses) { if (lights != null) lights.keep(addresses); }
+        /** How this tablet is mounted: portrait, landscape, or auto (follow the sensor). */
+        @JavascriptInterface public void setOrientation(String o) {
+            runOnUiThread(() -> {
+                int want = "portrait".equals(o) ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                        : "landscape".equals(o) ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                        : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+                if (getRequestedOrientation() != want) setRequestedOrientation(want);
+                prefs.edit().putString("orientation", o).apply();
+            });
+        }
         @JavascriptInterface public void bleWrite(String address, String uuid, String frames) { if (lights != null) lights.write(address, uuid, frames); }
         @JavascriptInterface public String scopeStatus() { return scope == null ? "{\"state\":\"none\"}" : scope.status(); }
         @JavascriptInterface public void scopeStream(boolean on) { if (scope != null) scope.stream(on); }

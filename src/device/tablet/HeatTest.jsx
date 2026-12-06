@@ -5,7 +5,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { C, Eyebrow, Data, Display, Text, Btn, SANS } from '../../ui/kit.jsx';
-import { TopBar, Back } from './chrome.jsx';
+import { TopBar, Back, usePortrait } from './chrome.jsx';
 import { b64ToBytes, decodeThermal, paintThermal, THERMAL_SIZE } from '../../lib/thermal.js';
 
 const SECONDS = 15;
@@ -63,6 +63,7 @@ function Chart({ series, celsius, width = 504, height = 220 }) {
 export default function HeatTest({ go, products, openProduct, setBusyFlow, api }) {
   const native = typeof window !== 'undefined' && typeof window.EDTApp?.scopeStatus === 'function' ? window.EDTApp : null;
   const [step, setStep] = useState('intro'); // intro | live | result
+  const V = usePortrait(); // upright tablet: blocks stack
   const [who, setWho] = useState('reg');     // which dryer is being recorded
   const [usb, setUsb] = useState(() => { try { return native ? JSON.parse(native.scopeStatus()) : null; } catch { return null; } });
   const [now, setNow] = useState(null);      // { hot, celsius }
@@ -134,7 +135,7 @@ export default function HeatTest({ go, products, openProduct, setBusyFlow, api }
     return (
       <div style={{ position: 'absolute', inset: 0, background: C.ch }}>
         <TopBar dark showTv={false} left={<Back dark label="Home" onClick={() => go('home')} />} right={<Data color={camOk ? C.lime : C.dune} size={11}>{status}</Data>} />
-        <div className="edt-in" style={{ position: 'absolute', left: 64, right: 64, top: 104, bottom: 40, display: 'flex', gap: 56 }}>
+        <div className="edt-in" style={{ position: 'absolute', left: V ? 48 : 64, right: V ? 48 : 64, top: 104, bottom: 40, display: 'flex', flexDirection: V ? 'column' : 'row', gap: V ? 32 : 56 }}>
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 20 }}>
             <Eyebrow color={C.lime}>SUKI · heat test</Eyebrow>
             <Display size={56} color={C.wh}>Heat you can see.</Display>
@@ -170,7 +171,7 @@ export default function HeatTest({ go, products, openProduct, setBusyFlow, api }
     return (
       <div style={{ position: 'absolute', inset: 0, background: C.ch }}>
         <TopBar dark showTv={false} left={<Back dark label="Home" onClick={() => go('home')} />} />
-        <div className="edt-in" style={{ position: 'absolute', left: 48, right: 48, top: 96, bottom: 36, display: 'flex', gap: 44 }}>
+        <div className="edt-in" style={{ position: 'absolute', left: 48, right: 48, top: 96, bottom: 36, display: 'flex', flexDirection: V ? 'column' : 'row', gap: V ? 24 : 44 }}>
           <div style={{ width: 640, flex: 'none', alignSelf: 'center' }}>
             <Data color={C.dune} size={11}>{`Heat on the hair${celsius ? ' · °C' : ' · level 0–100'}`}</Data>
             <div style={{ marginTop: 10 }}><Chart series={series} celsius={celsius} width={640} height={380} /></div>
@@ -205,7 +206,7 @@ export default function HeatTest({ go, products, openProduct, setBusyFlow, api }
   return (
     <div style={{ position: 'absolute', inset: 0, background: C.ch }}>
       <TopBar dark showTv={false} left={<Back dark label="Back" onClick={() => { setRun(null); if (who === 'suki' && !run) { setWho('reg'); } else setStep('intro'); }} />} right={<Data color={camOk ? C.lime : C.dune} size={11}>{status}</Data>} />
-      <div style={{ position: 'absolute', left: 48, top: 92, bottom: 32, width: 640, display: 'flex', alignItems: 'center' }}>
+      <div style={V ? { position: 'absolute', left: 48, right: 48, top: 96, height: 540, display: 'flex', alignItems: 'center' } : { position: 'absolute', left: 48, top: 92, bottom: 32, width: 640, display: 'flex', alignItems: 'center' }}>
         <div style={{ position: 'relative', width: '100%', aspectRatio: `${W}/${H}`, background: '#000' }}>
           <canvas ref={canvas} width={640} height={480} style={{ width: '100%', height: '100%', display: 'block' }} />
           <Data color={C.wh} size={12} style={{ position: 'absolute', left: 14, top: 12 }}>{me.name}</Data>
@@ -213,7 +214,7 @@ export default function HeatTest({ go, products, openProduct, setBusyFlow, api }
           {!now && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', padding: 40, textAlign: 'center' }}><Text size={18} color={C.dune}>{camOk ? 'Starting the camera…' : status}</Text></div>}
         </div>
       </div>
-      <div style={{ position: 'absolute', left: 728, right: 48, top: 104, bottom: 36, display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div style={{ position: 'absolute', left: V ? 48 : 728, right: 48, top: V ? 660 : 104, bottom: 36, display: 'flex', flexDirection: 'column', gap: 14 }}>
         <Eyebrow color={me.color}>{`Step ${who === 'reg' ? 1 : 2} of 2 · ${me.name}`}</Eyebrow>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 14 }}>
           <div style={{ ...SANS, fontSize: 84, fontWeight: 300, color: C.wh, letterSpacing: '-0.04em', lineHeight: 1 }}>{show(now?.hot.v)}</div>

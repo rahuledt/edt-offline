@@ -16,7 +16,7 @@ import HeatTest from './HeatTest.jsx';
 import Booth from './Booth.jsx';
 import StaffPanel from './Staff.jsx';
 import Attendance from './Attendance.jsx';
-import { TopBar } from './chrome.jsx';
+import { TopBar, usePortrait } from './chrome.jsx';
 import { openWeb } from '../openWeb.js';
 import { track, flush } from '../track.js';
 import { useLiveOffers, applyOffers, bannerOf, codeOfferFor } from '../../lib/offers.js';
@@ -46,6 +46,8 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
   const tvProductRef = useRef(null);
 
   const go = useCallback((view, extra = {}) => setRoute({ view, ...extra }), []);
+  // Test hook: lets the screenshot checks open any screen directly.
+  useEffect(() => { if (window.__edtTest) window.__edtGo = (view, extra) => setRoute({ view, ...(extra || {}) }); });
   const say = useCallback((t) => { setToast(t); setTimeout(() => setToast(''), 3500); }, []);
 
   // ---------- TV ----------
@@ -108,6 +110,14 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
 
   // ---------- attract loop ----------
   const attract = useMemo(() => loopVideos({ loopId: config.attractLoopId, feature: config.feature, loops: bundle.loops, library }), [config.attractLoopId, config.feature, bundle.loops, library]);
+  // Reels: every vertical video, only for the products picked for this tablet.
+  const reelKey = JSON.stringify(config.reelProductIds || []);
+  const reels = useMemo(() => {
+    const ids = config.reelProductIds || [];
+    return library.filter((v) => isPortraitVideo(v) && (!ids.length || (v.productIds || []).some((id) => ids.includes(id))));
+  }, [library, reelKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The app holds the screen the way this tablet is mounted.
+  useEffect(() => { try { window.EDTApp?.setOrientation?.(config.orientation || 'auto'); } catch { /* older app */ } }, [config.orientation]);
 
   // Save the attract videos + product images on the tablet.
   useEffect(() => {
@@ -170,7 +180,7 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
 
   let body;
   switch (route.view) {
-    case 'attract': body = <Attract style={config.welcomeStyle} products={products} videos={attract.videos} productById={productById} featured={featured} look={look} banner={banner} onTouch={() => go(startView)} />; break;
+    case 'attract': body = <Attract style={config.welcomeStyle} reels={reels} products={products} videos={attract.videos} productById={productById} featured={featured} look={look} banner={banner} onTouch={() => go(startView)} />; break;
     case 'compare': body = <Compare {...ctx} product={route.product} picks={route.picks} />; break;
     case 'products': body = <ProductGrid {...ctx} category={route.category || 'all'} />; break;
     case 'product': body = <ProductDetail {...ctx} product={route.product} tab={route.tab} />; break;
@@ -199,8 +209,9 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
 
 // ---------- attract loop (T01) ----------
 // The welcome screen, in the style picked for this tablet (Stores & screens → tablet → Welcome screen).
-export function Attract({ style = 'video', products = [], ...rest }) {
+export function Attract({ style = 'video', products = [], reels = [], ...rest }) {
   const withPic = products.filter((p) => p.cutout || p.image);
+  if (style === 'reels' && reels.length) return <AttractReels reels={reels} {...rest} />;
   const offerOn = products.find((p) => p.offerLabel);
   if (style === 'products' && withPic.length) return <AttractProducts products={withPic} {...rest} />;
   if (style === 'offer' && (offerOn || rest.banner)) return <AttractOffer product={offerOn} {...rest} />;
@@ -223,6 +234,42 @@ function useCycle(n, ms) {
   const [i, setI] = useState(0);
   useEffect(() => { if (n < 2) return undefined; const t = setInterval(() => setI((x) => (x + 1) % n), ms); return () => clearInterval(t); }, [n, ms]);
   return n ? i % n : 0;
+}
+
+// 6 · Reels: customers' vertical videos, one at a time, full screen. Made for a
+// tablet mounted upright; on a horizontal tablet the reel sits in the middle.
+function AttractReels({ reels, productById, look, onTouch }) {
+  const [i, setI] = useState(0);
+  const v = reels[i % reels.length];
+  const p = (v?.productIds || []).map((id) => productById.get(id)).find(Boolean);
+  const next = () => setI((x) => (x + 1) % reels.length);
+  // A reel that never ends (or won't play) still moves on after a minute.
+  useEffect(() => { const t = setTimeout(next, Math.max(15, Math.min(90, (v?.duration || 30) + 2)) * 1000); return () => clearTimeout(t); }, [i]); // eslint-disable-line react-hooks/exhaustive-deps
+  const portrait = typeof window !== 'undefined' && window.innerHeight > window.innerWidth;
+  return (
+    <div onClick={onTouch} style={{ position: 'absolute', inset: 0, background: '#000', cursor: 'pointer' }}>
+      {v.thumb && <Img src={v.thumb} style={{ position: 'absolute', inset: -40, filter: 'blur(40px) brightness(.5)', transform: 'scale(1.1)' }} />}
+      <Clip key={v.id} url={v.url} poster={v.thumb} muted playing loop={reels.length < 2} onEnded={reels.length > 1 ? next : undefined} fit={portrait ? 'cover' : 'contain'} className="edt-fade" style={{ position: 'absolute', inset: 0, background: 'transparent' }} />
+      <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(19,19,19,.8) 0%, rgba(19,19,19,0) 35%), linear-gradient(to bottom, rgba(19,19,19,.5) 0%, rgba(19,19,19,0) 14%)', pointerEvents: 'none' }} />
+      <div style={{ position: 'absolute', top: 32, left: 32 }}><Wordmark height={20} color={C.wh} /></div>
+      <div style={{ position: 'absolute', top: 30, right: 32 }}><Dashes n={reels.length} at={i} /></div>
+      <div style={{ position: 'absolute', left: 32, right: 32, bottom: 36, display: 'flex', flexDirection: portrait ? 'column' : 'row', alignItems: portrait ? 'stretch' : 'flex-end', justifyContent: 'space-between', gap: 20 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 }}>
+          {v.credit && <Data color={C.dune} size={12}>{v.credit}</Data>}
+          {p && (
+            <div key={p.id} className="edt-fade" style={{ display: 'flex', alignItems: 'center', gap: 14, alignSelf: 'flex-start', background: 'rgba(19,19,19,.82)', padding: '10px 18px 10px 10px', maxWidth: '100%' }}>
+              <div style={{ width: 64, height: 64, flex: 'none', position: 'relative', background: C.wh }}><Img src={p.cutout || sized(p.image, 200)} fit="contain" style={{ position: 'absolute', inset: 4, background: 'transparent' }} /></div>
+              <div style={{ minWidth: 0 }}>
+                <Text size={22} color={C.wh} lh={1.15}>{String(p.title || '').replace(/\s+[-–|].*$/, '')}</Text>
+                <Data color={C.dune} size={11}>{[formatPrice(p.price), p.offerLabel].filter(Boolean).join(' · ')}</Data>
+              </div>
+            </div>
+          )}
+        </div>
+        <div style={{ alignSelf: portrait ? 'stretch' : 'auto', display: 'flex' }}><TouchCta look={look} /></div>
+      </div>
+    </div>
+  );
 }
 
 // 3 · A still picture (Look & text → Attract wallpaper), with the headline.
@@ -410,14 +457,15 @@ export function Home({ modules, go, tv, products, library, store, featured, look
     modules.booth && { id: 'booth', title: 'Anime portrait', sub: 'Become an EDT illustration', icon: Camera },
   ].filter(Boolean);
   const shelf = modules.products ? [featured, ...products.filter((p) => p.id !== featured?.id)].filter(Boolean) : [];
+  const P = usePortrait();
   return (
     <div style={{ position: 'absolute', inset: 0 }}>
       <TopBar tv={tv} />
       <div style={{ position: 'absolute', left: 0, right: 0, top: 92, bottom: 32, display: 'flex', flexDirection: 'column', gap: 28 }}>
-      <div className="edt-in" style={{ flex: 'none', padding: '0 32px', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 24 }}>
+      <div className="edt-in" style={{ flex: 'none', padding: '0 32px', display: 'flex', flexDirection: P ? 'column' : 'row', alignItems: P ? 'flex-start' : 'flex-end', justifyContent: 'space-between', gap: P ? 18 : 24 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
           {banner ? <OfferBanner offer={banner} /> : <Eyebrow>{look.texts.homeEyebrow || `EDT · ${store?.name || ''}`}</Eyebrow>}
-          <Display size={48} style={{ whiteSpace: 'pre-line' }}>{look.texts.homeHeadline}</Display>
+          <Display size={P ? 56 : 48} style={{ whiteSpace: 'pre-line' }}>{look.texts.homeHeadline}</Display>
         </div>
         {modules.products && (
           <button type="button" onClick={() => go('products')} className="edt-press" style={{ ...MONO, flex: 'none', display: 'flex', alignItems: 'center', gap: 10, height: 52, padding: '0 20px', background: C.ch, color: C.wh, border: 0, fontSize: 13, fontWeight: 500, textTransform: 'uppercase', cursor: 'pointer' }}>
@@ -426,10 +474,12 @@ export function Home({ modules, go, tv, products, library, store, featured, look
         )}
       </div>
       {shelf.length > 0 && (
-        <div className="edt-scroll" style={{ flex: 1, minHeight: 0, display: 'flex', gap: 20, padding: '0 32px', overflowX: 'auto', overflowY: 'hidden' }}>
+        <div className="edt-scroll" style={P
+          ? { flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '1fr 1fr', gridAutoRows: 400, gap: '28px 20px', padding: '0 32px', overflowY: 'auto' }
+          : { flex: 1, minHeight: 0, display: 'flex', gap: 20, padding: '0 32px', overflowX: 'auto', overflowY: 'hidden' }}>
           {shelf.map((p, k) => (
             <button key={p.id} type="button" onClick={() => openProduct(p)} className="edt-press edt-in"
-              style={{ animationDelay: `${Math.min(k, 6) * 50}ms`, flex: 'none', width: 260, height: '100%', display: 'flex', flexDirection: 'column', gap: 12, padding: 0, background: 'transparent', border: 0, textAlign: 'left', cursor: 'pointer' }}>
+              style={{ animationDelay: `${Math.min(k, 6) * 50}ms`, flex: 'none', width: P ? 'auto' : 260, height: '100%', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12, padding: 0, background: 'transparent', border: 0, textAlign: 'left', cursor: 'pointer' }}>
               <ProductPicture product={p} width={560} style={{ width: '100%', flex: 1, minHeight: 0 }}>
               </ProductPicture>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
@@ -443,7 +493,7 @@ export function Home({ modules, go, tv, products, library, store, featured, look
         </div>
       )}
       {acts.length > 0 && (
-        <div style={{ flex: 'none', padding: '0 32px', display: 'flex', gap: 12 }}>
+        <div style={{ flex: 'none', padding: '0 32px', display: P ? 'grid' : 'flex', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
           {acts.map((it, k) => {
             const Icon = it.icon;
             return (

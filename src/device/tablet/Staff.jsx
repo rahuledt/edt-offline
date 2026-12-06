@@ -86,7 +86,7 @@ function Panel({ bundle, api, pin, onClose, refresh, say }) {
           <Btn kind="white" h={48} onClick={onClose}>Lock &amp; close</Btn>
         </div>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr 1fr', gap: 40 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: (typeof window !== 'undefined' && window.innerHeight > window.innerWidth) ? '1fr' : '1fr 1.2fr 1fr', gap: 40 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <Eyebrow color={C.dune}>This tablet</Eyebrow>
           <Display size={38} color={C.wh}>{d?.store?.name ? `${d.store.name} ·` : ''}<br />{d?.name}</Display>
