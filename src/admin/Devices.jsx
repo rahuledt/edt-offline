@@ -152,11 +152,14 @@ function LightsSection({ d, cfg, set, products, cmd }) {
       const { data: row } = await supabase.from('devices').select('status').eq('id', d.id).single();
       const b = row?.status?.ble;
       const got = (b?.found || []).filter((f) => isLight(f.name));
-      setFound(got);
+      const fresh = got.filter((f) => !lights.some((l) => l.address === f.address) && !found.some((x) => x.address === f.address));
+      setFound((cur) => [...cur, ...got.filter((f) => !cur.some((x) => x.address === f.address))]);
+      const others = (b?.found || []).filter((f) => !isLight(f.name)).map((f) => f.name).filter(Boolean);
       setNote(!b ? 'The tablet didn’t answer. Open the EDT Offline app on it (version 1.0.16 or newer) and try again.'
         : b.allowed === false ? 'On the tablet, tap Allow when it asks about nearby devices, then try again.'
           : b.on === false ? 'Bluetooth is off on the tablet. Turn it on and try again.'
-            : got.length ? '' : `No lights found (${(b.found || []).length} other Bluetooth devices nearby). Switch the lights on, close the Magic Lantern app on your phone, and try again.`);
+            : fresh.length ? `Found ${fresh.length} new light${fresh.length === 1 ? '' : 's'}: listed above. Pick a product for each, then press Save.`
+              : `No new lights found.${lights.length ? ' Lights already in the list don’t show up again.' : ''} Make sure the new strip is plugged in and switched on, and close the Magic Lantern app on every phone (a strip connected to a phone stays hidden).${others.length ? ` Other Bluetooth devices nearby: ${[...new Set(others)].slice(0, 8).join(', ')}.` : ''}`);
     } catch (e) { setNote(e.message); }
     setLooking(false);
   };
@@ -175,6 +178,7 @@ function LightsSection({ d, cfg, set, products, cmd }) {
   );
   return (
     <Section title="Lights under the products">
+      {rows.length > 0 && <Data size={11}>{`${lights.filter((l) => l.productId).length} of ${rows.length} light${rows.length === 1 ? '' : 's'} in use`}</Data>}
       <Text size={13} color={C.clay}>Bluetooth LED strips. When a product is opened on this tablet, its light goes bright; the others stay dim. One strip is one light, so each product needs its own strip. Colour and effect changes show on the strip straight away; press Save to keep them.</Text>
       {rows.map((r) => (
         <div key={r.address} style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -211,7 +215,7 @@ function LightsSection({ d, cfg, set, products, cmd }) {
         </div>
       ))}
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-        <Btn kind="light" h={40} disabled={looking} onClick={find}>{looking ? 'Looking… about 10 seconds' : rows.length ? 'Look again' : 'Find lights'}</Btn>
+        <Btn kind={rows.length ? 'dark' : 'light'} h={40} icon={looking ? null : <Plus size={14} />} disabled={looking} onClick={find}>{looking ? 'Looking… about 10 seconds' : rows.length ? 'Add more lights' : 'Find lights'}</Btn>
         <Field label="Other products’ lights" style={{ flex: '1 1 140px' }}>{levels([0, 5, 10, 20, 30], cfg.lightIdle ?? 10, 'lightIdle')}</Field>
         <Field label="Open product’s light" style={{ flex: '1 1 140px' }}>{levels([50, 75, 100], cfg.lightActive ?? 100, 'lightActive')}</Field>
       </div>
