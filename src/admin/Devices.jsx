@@ -142,6 +142,7 @@ function LightsSection({ d, cfg, set, products, cmd }) {
   const [found, setFound] = useState(() => (d.status?.ble?.found || []).filter((f) => isLight(f.name)));
   const [looking, setLooking] = useState(false);
   const [note, setNote] = useState('');
+  const [nearby, setNearby] = useState([]);
   const lights = cfg.lights || [];
   const rows = [...lights, ...found.filter((f) => !lights.some((l) => l.address === f.address)).map((f) => ({ address: f.address, name: f.name, productId: '' }))];
   const find = async () => {
@@ -155,6 +156,7 @@ function LightsSection({ d, cfg, set, products, cmd }) {
       const fresh = got.filter((f) => !lights.some((l) => l.address === f.address) && !found.some((x) => x.address === f.address));
       setFound((cur) => [...cur, ...got.filter((f) => !cur.some((x) => x.address === f.address))]);
       const others = (b?.found || []).filter((f) => !isLight(f.name)).map((f) => f.name).filter(Boolean);
+      setNearby((b?.found || []).filter((f) => !isLight(f.name) && !lights.some((l) => l.address === f.address)).sort((x, y) => (y.rssi || -999) - (x.rssi || -999)));
       setNote(!b ? 'The tablet didn’t answer. Open the EDT Offline app on it (version 1.0.16 or newer) and try again.'
         : b.allowed === false ? 'On the tablet, tap Allow when it asks about nearby devices, then try again.'
           : b.on === false ? 'Bluetooth is off on the tablet. Turn it on and try again.'
@@ -232,6 +234,22 @@ function LightsSection({ d, cfg, set, products, cmd }) {
         <Data size={10}>Press Save to send the new levels to the tablet.</Data>
       </div>
       {note && <Text size={13} color={C.clay}>{note}</Text>}
+      {nearby.length > 0 && (
+        <details>
+          <summary style={{ cursor: 'pointer', fontSize: 13, color: C.clay }}>{`A light with an unusual name? See the ${nearby.length} other nearby Bluetooth devices`}</summary>
+          <Text size={12} color={C.clay} style={{ margin: '8px 0' }}>Closest first. Lights from apps like Lotus Lamp X sometimes don’t send a name. Tap “Try as a light”: if a strip blinks, it’s added to the list above. Pick its product and press Save.</Text>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {nearby.slice(0, 20).map((f) => (
+              <div key={f.address} style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                <Data size={11} style={{ width: 150 }}>{f.address}</Data>
+                <Text size={13} style={{ flex: 1 }}>{f.name || 'No name'}</Text>
+                <Data size={10} style={{ width: 70 }}>{f.rssi > -60 ? 'very close' : f.rssi > -75 ? 'close' : 'far'}</Data>
+                <Btn kind="light" h={32} onClick={() => { const row = { address: f.address, name: `MELK-${f.name || 'light'}`, productId: '' }; patch(row, {}); cmd(d, 'flashLight', { light: { address: f.address, name: row.name } }); setNearby((n) => n.filter((x) => x.address !== f.address)); }}>Try as a light</Btn>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
     </Section>
   );
 }

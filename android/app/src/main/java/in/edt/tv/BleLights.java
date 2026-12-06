@@ -108,6 +108,8 @@ class BleLights {
                 };
                 synchronized (found) { found.clear(); }
                 scanning = true;
+                // Stop half-made connections so the radio only searches.
+                for (Link l : links.values()) if ("connecting".equals(l.state)) { l.drop(); l.tries = 0; }
                 // Full-speed search: the low-power default can miss a light that only advertises now and then.
                 android.bluetooth.le.ScanSettings set = new android.bluetooth.le.ScanSettings.Builder()
                         .setScanMode(android.bluetooth.le.ScanSettings.SCAN_MODE_LOW_LATENCY).build();
@@ -117,6 +119,7 @@ class BleLights {
                     try { s.stopScan(scanCb); } catch (Throwable ignored) { }
                     scanning = false;
                     note("scan done, " + found.size() + " devices");
+                    for (Link l : links.values()) if (!l.queue.isEmpty() && "idle".equals(l.state)) l.pump();
                     emit();
                 }, 14000);
             } catch (Throwable t) { scanning = false; note("scan error " + t); emit(); }
@@ -183,6 +186,8 @@ class BleLights {
         }
 
         void connect() {
+            // Connecting while searching makes the search miss lights: wait for it to finish.
+            if (scanning) { main.postDelayed(this::connect, 3000); return; }
             try {
                 BluetoothAdapter a = adapter();
                 if (a == null || !a.isEnabled()) { note("bluetooth is off"); return; }
