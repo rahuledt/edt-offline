@@ -343,6 +343,13 @@ function DeviceSheet({ device: d, data, reload, onClose, cmd }) {
                 </div>
               </Field>
             )}
+            <Field label="Screen brightness" hint="Brightness of the whole tablet screen while the EDT app is open (app 1.0.32 or newer). “Tablet’s own” leaves it to the tablet’s brightness setting.">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                <Chip on={cfg.screenBrightness == null} onClick={() => set({ screenBrightness: null })}>Tablet’s own</Chip>
+                <input type="range" min={10} max={100} step={5} value={cfg.screenBrightness ?? 100} onChange={(e) => set({ screenBrightness: Number(e.target.value) })} style={{ flex: 1, accentColor: C.ch, opacity: cfg.screenBrightness == null ? 0.45 : 1 }} />
+                <Data size={12} color={C.ch} style={{ width: 44, textAlign: 'right' }}>{cfg.screenBrightness == null ? '—' : `${cfg.screenBrightness}%`}</Data>
+              </div>
+            </Field>
             <Field label="Screen orientation" hint="How the tablet is mounted. Vertical gives every screen its upright layout; the app holds the screen that way (app 1.0.31 or newer).">
               <Segmented value={cfg.orientation || 'auto'} onChange={(v) => set({ orientation: v })} options={[['auto', 'Follow the tablet'], ['landscape', 'Horizontal'], ['portrait', 'Vertical']]} />
             </Field>

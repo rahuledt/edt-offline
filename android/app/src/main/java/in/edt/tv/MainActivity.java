@@ -83,6 +83,9 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences("edt", MODE_PRIVATE);
+        // Brightness as last set from the dashboard (Stores & screens → tablet → Screen brightness).
+        int bright = prefs.getInt("brightness", -1);
+        if (bright > 0) { android.view.WindowManager.LayoutParams lp = getWindow().getAttributes(); lp.screenBrightness = Math.min(1f, bright / 100f); getWindow().setAttributes(lp); }
         // Start the way this tablet was last set (Stores & screens → tablet → Screen orientation).
         String o = prefs.getString("orientation", "auto");
         if ("portrait".equals(o)) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
@@ -334,6 +337,15 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String bleStatus() { return lights == null ? "{}" : lights.status(); }
         @JavascriptInterface public void bleScan() { if (lights != null) lights.scan(); }
         @JavascriptInterface public void bleKeep(String addresses) { if (lights != null) lights.keep(addresses); }
+        /** Screen brightness for this app, 1-100 (%), or -1 to follow the tablet's own setting. */
+        @JavascriptInterface public void setBrightness(int pct) {
+            runOnUiThread(() -> {
+                android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+                lp.screenBrightness = pct < 0 ? android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE : Math.max(0.01f, Math.min(1f, pct / 100f));
+                getWindow().setAttributes(lp);
+                prefs.edit().putInt("brightness", pct).apply();
+            });
+        }
         /** How this tablet is mounted: portrait, landscape, or auto (follow the sensor). */
         @JavascriptInterface public void setOrientation(String o) {
             runOnUiThread(() -> {

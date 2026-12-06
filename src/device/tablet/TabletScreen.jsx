@@ -118,6 +118,8 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
   }, [library, reelKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // The app holds the screen the way this tablet is mounted.
   useEffect(() => { try { window.EDTApp?.setOrientation?.(config.orientation || 'auto'); } catch { /* older app */ } }, [config.orientation]);
+  // Screen brightness set from the dashboard (the app only; a browser can't change it).
+  useEffect(() => { try { window.EDTApp?.setBrightness?.(config.screenBrightness == null ? -1 : Number(config.screenBrightness)); } catch { /* older app */ } }, [config.screenBrightness]);
 
   // Save the attract videos + product images on the tablet.
   useEffect(() => {

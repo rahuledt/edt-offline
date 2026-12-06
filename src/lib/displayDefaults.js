@@ -19,6 +19,7 @@ export const TABLET_DEFAULTS = {
   attractLoopId: null,      // the video loop when nobody is using the tablet; null = every video
   modules: { products: true, watch: true, hair: true, booth: true, heat: false },
   welcome: true,
+  screenBrightness: null,   // 10–100 (%) while the app is open; null = the tablet's own setting
   orientation: 'auto',      // auto | landscape | portrait (the app locks the screen)
   reelProductIds: [],       // Reels welcome style: only these products' vertical videos ([] = every product)
   welcomeStyle: 'video',     // video | videoCard | still | products | offer             // show the wallpaper / attract screen first; off = open straight on the start screen
