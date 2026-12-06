@@ -121,10 +121,14 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
   const lightsKey = JSON.stringify([config.lights, config.lightDefault, config.lightIdle, config.lightActive]);
   useEffect(() => {
     const list = (config.lights || []).filter((l) => l.address && l.productId);
-    if (!list.length || !lightsSupported()) return;
+    // Let go of anything that isn't a saved light (e.g. devices tried from the dashboard).
+    const keep = () => { try { window.EDTApp?.bleKeep?.((config.lights || []).map((l) => l.address).join(',')); } catch { /* older app */ } };
+    keep(); const t = setTimeout(keep, 30000);
+    if (!list.length || !lightsSupported()) return () => clearTimeout(t);
     const idle = config.lightIdle ?? 10;
     const resting = config.lightDefault ?? idle; // nothing open: every light at the default level
     for (const l of list) fadeLight(l, !litId ? resting : l.productId === litId ? (config.lightActive ?? 100) : idle);
+    return () => clearTimeout(t);
   }, [litId, lightsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openProduct = (p) => { showOnTv(p); track('product', { productId: p.id }); go('product', { product: productById.get(p.id) || p }); };

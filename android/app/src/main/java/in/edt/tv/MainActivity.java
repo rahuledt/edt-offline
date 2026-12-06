@@ -329,6 +329,7 @@ public class MainActivity extends Activity {
         // USB trichoscope (see UsbScope)
         @JavascriptInterface public String bleStatus() { return lights == null ? "{}" : lights.status(); }
         @JavascriptInterface public void bleScan() { if (lights != null) lights.scan(); }
+        @JavascriptInterface public void bleKeep(String addresses) { if (lights != null) lights.keep(addresses); }
         @JavascriptInterface public void bleWrite(String address, String uuid, String frames) { if (lights != null) lights.write(address, uuid, frames); }
         @JavascriptInterface public String scopeStatus() { return scope == null ? "{\"state\":\"none\"}" : scope.status(); }
         @JavascriptInterface public void scopeStream(boolean on) { if (scope != null) scope.stream(on); }

@@ -236,6 +236,22 @@ class BleLights {
         }
     }
 
+    /** Forget every connection except these lights (comma-separated), e.g. devices only tried once. */
+    void keep(String addresses) {
+        main.post(() -> {
+            java.util.HashSet<String> want = new java.util.HashSet<>();
+            for (String a : String.valueOf(addresses).split(",")) if (!a.trim().isEmpty()) want.add(a.trim().toUpperCase());
+            java.util.Iterator<java.util.Map.Entry<String, Link>> it = links.entrySet().iterator();
+            int n = 0;
+            while (it.hasNext()) {
+                java.util.Map.Entry<String, Link> e = it.next();
+                if (want.contains(e.getKey().toUpperCase())) continue;
+                e.getValue().queue.clear(); e.getValue().drop(); it.remove(); n++;
+            }
+            if (n > 0) note("forgot " + n + " devices that aren't lights");
+        });
+    }
+
     String status() {
         try {
             JSONObject o = new JSONObject();
