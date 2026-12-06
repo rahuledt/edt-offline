@@ -38,9 +38,17 @@ function clearFrame(c) {
       for (let y = k; y < h - k; y += 2) { at(k, y); at(w - 1 - k, y); }
       return n / t;
     };
+    // Outer rings that are (even half) solid all the way round, with see-through just inside.
+    const seen = (k) => {
+      let n = 0; let t = 0;
+      const at = (x, y) => { t++; if (d.data[(y * w + x) * 4 + 3] > 20) n++; };
+      for (let x = k; x < w - k; x += 2) { at(x, k); at(x, h - 1 - k); }
+      for (let y = k; y < h - k; y += 2) { at(k, y); at(w - 1 - k, y); }
+      return n / t;
+    };
     let frame = -1;
-    for (let k = 0; k < 3 && solid(k) > 0.9; k++) frame = k;
-    if (frame < 0 || solid(frame + 2) > 0.1) return; // a normal photo, or no see-through inside
+    for (let k = 0; k < 4 && seen(k) > 0.9; k++) frame = k;
+    if (frame < 0 || solid(0) < 0.9 || seen(frame + 2) > 0.1) return; // a normal photo, or no see-through inside
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       if (x > frame && y > frame && x < w - 1 - frame && y < h - 1 - frame) continue;
       d.data[(y * w + x) * 4 + 3] = 0;
