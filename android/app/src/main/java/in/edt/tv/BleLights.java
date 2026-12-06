@@ -96,21 +96,29 @@ class BleLights {
                             BluetoothDevice d = r.getDevice();
                             String name = r.getScanRecord() == null ? null : r.getScanRecord().getDeviceName();
                             if (name == null) { try { name = d.getName(); } catch (Throwable ignored) { } }
-                            synchronized (found) { found.put(d.getAddress(), new Object[] { name == null ? "" : name, r.getRssi() }); }
+                            synchronized (found) {
+                                // A light can send its name in one packet and not the next: keep the name once seen.
+                                Object[] was = found.get(d.getAddress());
+                                if ((name == null || name.isEmpty()) && was != null) name = (String) was[0];
+                                found.put(d.getAddress(), new Object[] { name == null ? "" : name, r.getRssi() });
+                            }
                         } catch (Throwable ignored) { }
                     }
                     @Override public void onScanFailed(int code) { note("scan failed " + code); scanning = false; emit(); }
                 };
                 synchronized (found) { found.clear(); }
                 scanning = true;
-                s.startScan(scanCb);
+                // Full-speed search: the low-power default can miss a light that only advertises now and then.
+                android.bluetooth.le.ScanSettings set = new android.bluetooth.le.ScanSettings.Builder()
+                        .setScanMode(android.bluetooth.le.ScanSettings.SCAN_MODE_LOW_LATENCY).build();
+                s.startScan(null, set, scanCb);
                 note("scan started");
                 main.postDelayed(() -> {
                     try { s.stopScan(scanCb); } catch (Throwable ignored) { }
                     scanning = false;
                     note("scan done, " + found.size() + " devices");
                     emit();
-                }, 7000);
+                }, 14000);
             } catch (Throwable t) { scanning = false; note("scan error " + t); emit(); }
         });
     }

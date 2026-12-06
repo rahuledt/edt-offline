@@ -147,7 +147,7 @@ function LightsSection({ d, cfg, set, products, cmd }) {
   const find = async () => {
     setLooking(true); setNote('');
     await cmd(d, 'scanLights');
-    await new Promise((r) => { setTimeout(r, 11000); });
+    await new Promise((r) => { setTimeout(r, 18000); });
     try {
       const { data: row } = await supabase.from('devices').select('status').eq('id', d.id).single();
       const b = row?.status?.ble;
@@ -222,7 +222,7 @@ function LightsSection({ d, cfg, set, products, cmd }) {
         </div>
       ))}
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-        <Btn kind={rows.length ? 'dark' : 'light'} h={40} icon={looking ? null : <Plus size={14} />} disabled={looking} onClick={find}>{looking ? 'Looking… about 10 seconds' : rows.length ? 'Add more lights' : 'Find lights'}</Btn>
+        <Btn kind={rows.length ? 'dark' : 'light'} h={40} icon={looking ? null : <Plus size={14} />} disabled={looking} onClick={find}>{looking ? 'Looking… about 20 seconds' : rows.length ? 'Add more lights' : 'Find lights'}</Btn>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: 16, background: C.star }}>
         <Text size={14} weight={500}>Brightness</Text>
