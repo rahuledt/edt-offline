@@ -127,6 +127,8 @@ export function effectiveProduct(p, mediaById, videoIdsByProduct) {
     specs: (Array.isArray(p.specs) ? p.specs : []).filter((r) => r && r.label).map((r) => ({ label: String(r.label), value: String(r.value || ''), alt: String(r.alt || ''), alt2: String(r.alt2 || '') })),
     compareLabel: p.compare_label || '',
     compareLabel2: p.compare_label2 || '',
+    compareImage: p.compare_image || null,
+    compareImage2: p.compare_image2 || null,
     reports: (Array.isArray(p.reports) ? p.reports : []).filter((r) => r && Array.isArray(r.pages) && r.pages.length)
       .map((r) => ({ id: r.id, title: r.title || 'Test report', lab: r.lab || '', date: r.date || '', pages: r.pages.slice(0, 20), pdf: r.pdf || null })),
     sort: p.sort,

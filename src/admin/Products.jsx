@@ -94,6 +94,7 @@ function ProductSheet({ product: p, videos, onClose, reload }) {
   const [specs, setSpecs] = useState(Array.isArray(p.specs) && p.specs.length ? p.specs : []);
   const [compareLabel, setCompareLabel] = useState(p.compare_label || '');
   const [compareLabel2, setCompareLabel2] = useState(p.compare_label2 || '');
+  const [compareImages, setCompareImages] = useState([p.compare_image || '', p.compare_image2 || '']);
   const [hidden, setHidden] = useState(p.hidden_reviews || []);
   const [cutout, setCutout] = useState(p.cutout_url || '');
   const [dropped, setDropped] = useState([]);
@@ -104,6 +105,8 @@ function ProductSheet({ product: p, videos, onClose, reload }) {
       specs: specs.map((r) => ({ label: (r.label || '').trim(), value: (r.value || '').trim(), alt: (r.alt || '').trim(), alt2: (r.alt2 || '').trim() })).filter((r) => r.label),
       compare_label: compareLabel.trim() || null,
       compare_label2: compareLabel2.trim() || null,
+      compare_image: compareImages[0] || null,
+      compare_image2: compareImages[1] || null,
       hidden_reviews: hidden,
       cutout_url: cutout || null,
       reports: reports.map((r) => ({ ...r, title: (r.title || '').trim() || 'Test report', lab: (r.lab || '').trim(), date: (r.date || '').trim() })),
@@ -130,7 +133,7 @@ function ProductSheet({ product: p, videos, onClose, reload }) {
         </div>
         <Field label="Key points" hint="One per line, 3–4 lines. Shown as numbered points on the tablet."><TextArea value={f.bullets} onChange={set('bullets')} rows={4} /></Field>
         <Field label="Description" hint="Leave empty to use the website’s"><TextArea value={f.description} onChange={set('description')} rows={5} placeholder={(p.sh_description || '').slice(0, 200)} /></Field>
-        <Specs specs={specs} onChange={setSpecs} label={compareLabel} onLabel={setCompareLabel} label2={compareLabel2} onLabel2={setCompareLabel2} name={ptitle(p)} />
+        <Specs specs={specs} onChange={setSpecs} label={compareLabel} onLabel={setCompareLabel} label2={compareLabel2} onLabel2={setCompareLabel2} images={compareImages} onImages={setCompareImages} folder={`products/${p.id}/compare`} name={ptitle(p)} />
         <ReviewsField product={p} hidden={hidden} onChange={setHidden} />
         <Reports reports={reports} productId={p.id} onChange={setReports} onDrop={(r) => setDropped((d) => [...d, r])} />
         <ProductVideos product={p} videos={videos} reload={reload} />
@@ -291,7 +294,7 @@ function Reports({ reports, productId, onChange, onDrop }) {
 const iconBtn = { width: 28, height: 28, display: 'grid', placeItems: 'center', background: C.wh, border: `1px solid ${C.line}`, cursor: 'pointer', padding: 0 };
 
 // Compare: rows like "Bowl material — Borosilicate glass — Non-stick coated metal".
-function Specs({ specs, onChange, label, onLabel, label2, onLabel2, name }) {
+function Specs({ specs, onChange, label, onLabel, label2, onLabel2, images = ['', ''], onImages, folder, name }) {
   const upd = (i, k, v) => onChange(specs.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
   const add = () => onChange([...specs, { label: '', value: '', alt: '', alt2: '' }]);
   const drop = (i) => onChange(specs.filter((_, j) => j !== i));
@@ -300,10 +303,16 @@ function Specs({ specs, onChange, label, onLabel, label2, onLabel2, name }) {
   return (
     <Field label={`Compare · ${specs.length} rows`} hint="Shown on the tablet’s Compare screen. Write Yes or No to show a tick or a cross. Name up to two typical alternatives (e.g. Ceramic coated air fryer, Regular air fryer) and fill their columns. EDT products with the same row names also line up side by side.">
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: cols, gap: 6 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: cols, gap: 6, alignItems: 'end' }}>
           <span /><span />
-          <Input value={label} onChange={(e) => onLabel(e.target.value)} placeholder="Alternative 1, e.g. Ceramic coated" />
-          <Input value={label2} onChange={(e) => onLabel2(e.target.value)} placeholder="Alternative 2 (optional)" />
+          {[0, 1].map((n) => (
+            <div key={n} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <AltPicture url={images[n]} folder={folder} onChange={(u) => onImages(images.map((x, k) => (k === n ? u : x)))} />
+              {n === 0
+                ? <Input value={label} onChange={(e) => onLabel(e.target.value)} placeholder="Alternative 1, e.g. Ceramic coated" />
+                : <Input value={label2} onChange={(e) => onLabel2(e.target.value)} placeholder="Alternative 2 (optional)" />}
+            </div>
+          ))}
           <span />
         </div>
         {specs.length > 0 && <div style={{ display: 'grid', gridTemplateColumns: cols, gap: 6 }}><Data size={9}>Row</Data><Data size={9}>{name}</Data><Data size={9}>{label || 'Alternative 1'}</Data><Data size={9}>{label2 || 'Alternative 2'}</Data><span /></div>}
@@ -398,5 +407,23 @@ function ProductVideos({ product: p, videos, reload }) {
         </div>
       )}
     </Field>
+  );
+}
+
+// Picture of a typical alternative on the Compare screen (transparent or white background).
+function AltPicture({ url, folder, onChange }) {
+  const ref = React.useRef(null);
+  const [busy, setBusy] = useState(false);
+  const pick = async (f) => { if (!f) return; setBusy(true); try { onChange(await uploadImage(f, folder)); } catch (e) { window.alert(e.message); } setBusy(false); };
+  return (
+    <div style={{ position: 'relative', height: 96, border: `1px dashed ${C.line}`, background: C.wh, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      {url ? <img src={url} alt="" style={{ maxWidth: '90%', maxHeight: '90%', objectFit: 'contain' }} />
+        : <button type="button" onClick={() => ref.current?.click()} style={{ background: 'none', border: 0, cursor: 'pointer', color: C.clay, fontSize: 12 }}>{busy ? 'Uploading…' : '+ Picture'}</button>}
+      {url && <div style={{ position: 'absolute', right: 4, top: 4, display: 'flex', gap: 4 }}>
+        <button type="button" title="Replace" onClick={() => ref.current?.click()} style={iconBtn}><Upload size={13} /></button>
+        <button type="button" title="Remove" onClick={() => onChange('')} style={iconBtn}><X size={13} /></button>
+      </div>}
+      <input ref={ref} type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
+    </div>
   );
 }
