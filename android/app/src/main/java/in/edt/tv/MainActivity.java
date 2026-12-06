@@ -310,6 +310,17 @@ public class MainActivity extends Activity {
         }); }
         @JavascriptInterface public int appVersionCode() { return BuildConfig.VERSION_CODE; }
         @JavascriptInterface public boolean isDeviceOwner() { return isOwner(); }
+        /** Battery for the tablet's top bar: {"level":0-100,"charging":true|false}. */
+        @JavascriptInterface public String battery() {
+            try {
+                Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                if (b == null) return "{}";
+                int level = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1), scale = b.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+                int status = b.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+                boolean charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL;
+                return "{\"level\":" + Math.round(level * 100f / Math.max(1, scale)) + ",\"charging\":" + charging + "}";
+            } catch (Exception e) { return "{}"; }
+        }
         /** Opens a page of our online store over the app (only that site; other links are blocked). */
         @JavascriptInterface public void openWeb(String url, String title, int idleSeconds) {
             runOnUiThread(() -> showPage(url, title, idleSeconds));
