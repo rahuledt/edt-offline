@@ -3,12 +3,24 @@
 // across restarts. "Reset device" in the dashboard makes it pair again.
 const KEY = 'edt-offline-identity';
 
+// The EDT app also keeps a copy natively, so a screen stays paired when the
+// app moves to a new web address (browser storage belongs to one address).
+const nativeId = () => { try { const s = window.EDTApp?.identity?.(); const v = s ? JSON.parse(s) : null; return v?.id && v?.secret ? v : null; } catch { return null; } };
+const keepNative = (s) => { try { window.EDTApp?.saveIdentity?.(s); } catch { /* older app */ } };
+
 export function loadIdentity() {
-  try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); return v?.id && v?.secret ? v : null; } catch { return null; }
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (v?.id && v?.secret) { if (!nativeId()) keepNative(JSON.stringify(v)); return v; }
+  } catch { /* fall through */ }
+  const n = nativeId();
+  if (n) { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch {} }
+  return n;
 }
-export function saveIdentity(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} }
+export function saveIdentity(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} keepNative(JSON.stringify(v)); }
 export function clearIdentity() {
   try { localStorage.removeItem(KEY); localStorage.removeItem('edt-offline-bundle'); } catch {}
+  keepNative('');
 }
 
 export function newSecret() {

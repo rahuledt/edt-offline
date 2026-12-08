@@ -35,7 +35,7 @@ export default function Devices({ data, reload }) {
       {flash && <Notice>{flash}</Notice>}
       {!data.stores.length && !data.devices.length && (
         <Empty title="Start with a store." action={<Btn kind="dark" h={44} onClick={() => setStoreOpen({})}>Add store</Btn>}>
-          Add each EDT store, then pair its TVs and tablets. Install the app from edt-offline.vercel.app/app.apk — each screen shows a 6-letter code.
+          Add each EDT store, then pair its TVs and tablets. Install the app from store.edtlife.com/app.apk — each screen shows a 6-letter code.
         </Empty>
       )}
       {groups.map(({ store, devices }) => (

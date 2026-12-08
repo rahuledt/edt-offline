@@ -2,7 +2,7 @@ import React, { Suspense, lazy } from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
 
-// EDT Offline — store app (edt-offline.vercel.app)
+// EDT Offline — store app (store.edtlife.com)
 //   /          → dashboard
 //   /device    → the app on store TVs and tablets
 //   /booth     → phone anime booth (from the TV's QR)

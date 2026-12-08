@@ -129,7 +129,7 @@ export default function Look({ data, reload }) {
             {screen === 'home' && <Home {...previewProps} />}
             {screen === 'attract' && <Attract videos={[]} productById={new Map()} featured={null} look={look} onTouch={() => {}} />}
             {screen === 'hair' && <Intro onStart={() => {}} go={() => {}} look={look} />}
-            {screen === 'booth' && <BoothIdle portraits={[]} boothUrl="https://edt-offline.vercel.app/booth" now={0} look={look} />}
+            {screen === 'booth' && <BoothIdle portraits={[]} boothUrl="https://store.edtlife.com/booth" now={0} look={look} />}
           </Preview>
           <Data size={10}>{`Live preview · ${screen === 'booth' ? '1920 × 1080 TV' : '1280 × 800 tablet'}${sampleProducts.length ? '' : ' · switch products on to see them'}`}</Data>
         </div>

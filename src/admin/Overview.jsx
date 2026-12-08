@@ -53,7 +53,7 @@ export default function Overview({ data, go }) {
           {data.devices.length === 0 ? (
             <div style={{ padding: 28, background: C.star, display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'flex-start' }}>
               <Text size={20}>No screens yet.</Text>
-              <Text size={14} color={C.clay}>Install the EDT Offline app on a TV or tablet (edt-offline.vercel.app/app.apk). It shows a 6-letter code — add it under Stores &amp; screens.</Text>
+              <Text size={14} color={C.clay}>Install the EDT Offline app on a TV or tablet (store.edtlife.com/app.apk). It shows a 6-letter code — add it under Stores &amp; screens.</Text>
             </div>
           ) : groups.map(({ store, devices }) => (
             <div key={store.id || 'none'} style={{ marginBottom: 24 }}>

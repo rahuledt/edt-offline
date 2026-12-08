@@ -187,7 +187,7 @@ async function syncReviews() {
     while (queue.length) {
       const p = queue.shift();
       try {
-        const r = await fetch(`${SHOP}/products/${encodeURIComponent(p.handle)}`, { headers: { Accept: 'text/html', 'User-Agent': 'EDT-Offline/1.0 (+edt-offline.vercel.app)' } });
+        const r = await fetch(`${SHOP}/products/${encodeURIComponent(p.handle)}`, { headers: { Accept: 'text/html', 'User-Agent': 'EDT-Offline/1.0 (+store.edtlife.com)' } });
         if (!r.ok) continue;
         const got = parseReviews(await r.text(), p.handle);
         if (got.rating == null && !got.reviews.length) continue;

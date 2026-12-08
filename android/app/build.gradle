@@ -13,7 +13,7 @@ android {
         versionCode runNumber
         versionName "1.0.${runNumber}"
         // The web app this shell loads. Each device pairs itself from there.
-        buildConfigField 'String', 'APP_URL', '"https://edt-offline.vercel.app/device"'
+        buildConfigField 'String', 'APP_URL', '"https://store.edtlife.com/device"'
         // Phones/tablets/TVs are ARM; skip the emulator-only x86 libraries of the USB camera library.
         ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
     }

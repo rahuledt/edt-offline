@@ -198,8 +198,19 @@ public class MainActivity extends Activity {
         pendingPermission = null;
     }
 
+    // The app moved from edt-offline.vercel.app to store.edtlife.com. Browser
+    // storage belongs to one address, so the first start opens a small page on
+    // the old address that hands this screen's pairing to the app, then the new
+    // address picks it up (see deviceApi.js).
+    private static final String OLD_SITE = "https://edt-offline.vercel.app";
+
     private void loadApp() {
         handler.removeCallbacksAndMessages(null);
+        if (!prefs.getBoolean("moved", false) && !BuildConfig.APP_URL.startsWith(OLD_SITE)) {
+            web.loadUrl(OLD_SITE + "/migrate.html");
+            handler.postDelayed(() -> { if (!prefs.getBoolean("moved", false)) { prefs.edit().putBoolean("moved", true).apply(); loadApp(); } }, 15000);
+            return;
+        }
         web.loadUrl(BuildConfig.APP_URL + "?app=" + BuildConfig.VERSION_NAME);
     }
 
@@ -309,6 +320,9 @@ public class MainActivity extends Activity {
     /** Called from the web app (window.EDTApp). */
     private class Bridge {
         @JavascriptInterface public String appVersion() { return BuildConfig.VERSION_NAME; }
+        @JavascriptInterface public String identity() { return prefs.getString("identity", ""); }
+        @JavascriptInterface public void saveIdentity(String s) { prefs.edit().putString("identity", s == null ? "" : s).apply(); }
+        @JavascriptInterface public void migrated() { runOnUiThread(() -> { prefs.edit().putBoolean("moved", true).apply(); loadApp(); }); }
         @JavascriptInterface public void openSettings() { runOnUiThread(MainActivity.this::showSettings); }
         /** Only from a dashboard command: gives up device owner (silent updates, kiosk). */
         @JavascriptInterface public void releaseDevice() { runOnUiThread(MainActivity.this::releaseDevice); }

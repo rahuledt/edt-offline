@@ -264,7 +264,7 @@ function Pairing({ code, error }) {
               </React.Fragment>
             ))}
           </div>
-          <Data size={16} color={error ? C.or : C.clay}>{error ? `Offline · ${error}` : 'edt-offline.vercel.app'}</Data>
+          <Data size={16} color={error ? C.or : C.clay}>{error ? `Offline · ${error}` : (typeof location !== 'undefined' ? location.host : 'store.edtlife.com')}</Data>
         </div>
       </div>
     </Stage>

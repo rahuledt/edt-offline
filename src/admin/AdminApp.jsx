@@ -110,7 +110,7 @@ function Login() {
           </>
         )}
       </form>
-      <div className="dash-hide-sm" style={{ flex: '1 1 520px', position: 'relative' }}><Img src="/brand/brand-07.jpg" style={{ position: 'absolute', inset: 0 }} /></div>
+      <div className="dash-hide-sm" style={{ flex: '1 1 520px', position: 'relative' }}><Img src="/brand/login-all-products.webp" pos="center 58%" style={{ position: 'absolute', inset: 0 }} /></div>
     </div>
   );
 }

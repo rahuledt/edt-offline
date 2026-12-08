@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8"><title>EDT Offline</title>
+<body style="margin:0;background:#131313;color:#C6BAAC;font:14px 'IBM Plex Mono',monospace;display:flex;align-items:center;justify-content:center;height:100vh">
+Moving to store.edtlife.com…
+<script>
+// Run once by the EDT app on its old address: hands this screen's pairing to
+// the app, which then opens the new address with the same pairing.
+try {
+  var v = localStorage.getItem('edt-offline-identity') || '';
+  if (window.EDTApp && EDTApp.saveIdentity && v) EDTApp.saveIdentity(v);
+} catch (e) {}
+try { if (window.EDTApp && EDTApp.migrated) EDTApp.migrated(); } catch (e) {}
+</script>
