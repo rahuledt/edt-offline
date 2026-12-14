@@ -59,7 +59,7 @@ const CSS = `
 .pp-tab .pp-badge { position: absolute; top: 8px; left: calc(50% + 6px); min-width: 16px; height: 16px; border-radius: 8px; background: ${C.or}; color: #fff; font-size: 10px; display: grid; place-items: center; padding: 0 4px; }
 .pp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 20px 14px; }
 .pp-card { display: flex; flex-direction: column; gap: 8px; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; min-width: 0; }
-.pp-pic { position: relative; aspect-ratio: 1/1; background: ${C.star}; overflow: hidden; }
+.pp-pic { position: relative; width: 100%; aspect-ratio: 1/1; background: ${C.wh}; overflow: hidden; }
 .pp-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
 .pp-chips::-webkit-scrollbar, .pp-strip::-webkit-scrollbar, .pp-gal::-webkit-scrollbar { display: none; }
 .pp-chip { flex: none; height: 36px; padding: 0 14px; border: 1px solid ${C.line}; background: ${C.wh}; cursor: pointer; ${'font-family'}: 'IBM Plex Mono', monospace; font-size: 12px; text-transform: uppercase; letter-spacing: .02em; }
@@ -83,6 +83,7 @@ const CSS = `
 .pp-day { min-height: 54px; background: ${C.star}; padding: 5px 5px 4px; display: flex; flex-direction: column; justify-content: space-between; border-top: 3px solid transparent; min-width: 0; }
 .pp-day .pp-dl { display: none; }
 .pp-sheet-bg { position: fixed; inset: 0; z-index: 50; background: rgba(19,19,19,.5); display: flex; align-items: flex-end; justify-content: center; animation: ppFade .18s ease; }
+.pp-sheet > * { flex-shrink: 0; }
 .pp-sheet { background: ${C.wh}; width: 100%; max-height: 92dvh; overflow: auto; padding: 18px 16px calc(20px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; animation: ppUp .22s ease; }
 .pp-field { display: flex; flex-direction: column; gap: 6px; }
 .pp-input { width: 100%; height: 48px; border: 1px solid ${C.line}; padding: 0 14px; font-size: 16px; background: ${C.wh}; border-radius: 0; outline: none; font-family: 'IBM Plex Sans', sans-serif; }
@@ -94,6 +95,28 @@ textarea.pp-input { height: auto; min-height: 84px; padding: 12px 14px; resize: 
 .pp-cmp-label { grid-column: 1 / -1; padding: 12px 0 4px; }
 .pp-cmp-cell { padding: 6px 8px 12px; display: flex; align-items: center; min-width: 0; font-size: 14px; line-height: 1.35; }
 .pp-player { position: fixed; inset: 0; z-index: 60; background: #000; display: flex; align-items: center; justify-content: center; }
+.pp-hero { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; margin: -16px -16px 0; background: ${C.wh}; scrollbar-width: none; border-bottom: 1px solid ${C.line}; }
+.pp-hero::-webkit-scrollbar { display: none; }
+.pp-hero > button { flex: 0 0 100%; scroll-snap-align: center; aspect-ratio: 1/1; max-height: 62dvh; position: relative; }
+.pp-dots span { cursor: pointer; }
+.pp-info { display: flex; flex-direction: column; gap: 22px; min-width: 0; padding-bottom: 76px; }
+.pp-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+.pp-tile { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; min-width: 0; }
+.pp-tile-pic { position: relative; width: 100%; aspect-ratio: 4/3; background: ${C.star}; overflow: hidden; }
+.pp-tile-pic[data-dark="true"] { background: ${C.ch}; }
+.pp-play { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(255,255,255,.92); }
+.pp-play::after { content: ''; position: absolute; left: 18px; top: 14px; border-left: 14px solid ${C.ch}; border-top: 9px solid transparent; border-bottom: 9px solid transparent; }
+.pp-full { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; animation: ppFade .15s ease; }
+.pp-full-bar { position: relative; z-index: 2; display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px 16px; min-height: 60px; }
+.pp-photos { flex: 1; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.pp-photos::-webkit-scrollbar, .pp-thumbs::-webkit-scrollbar { display: none; }
+.pp-photos > div { flex: 0 0 100%; scroll-snap-align: center; position: relative; cursor: zoom-in; }
+.pp-thumbs { display: flex; gap: 8px; overflow-x: auto; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid ${C.line}; scrollbar-width: none; }
+.pp-reels { position: absolute; inset: 0; overflow-y: auto; scroll-snap-type: y mandatory; scrollbar-width: none; }
+.pp-reels::-webkit-scrollbar { display: none; }
+.pp-reel { position: relative; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; overflow: hidden; display: flex; align-items: center; justify-content: center; background: #000; }
+.pp-full .pp-full-bar ~ .pp-reels { top: 0; }
+.pp-full:has(.pp-reels) .pp-full-bar { position: absolute; left: 0; right: 0; top: 0; }
 @keyframes ppUp { from { transform: translateY(24px); opacity: .6; } to { transform: none; opacity: 1; } }
 @keyframes ppFade { from { opacity: 0; } to { opacity: 1; } }
 
@@ -104,6 +127,8 @@ textarea.pp-input { height: auto; min-height: 84px; padding: 12px 14px; resize: 
   .pp-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 28px 20px; }
   .pp-cards { grid-template-columns: 1fr 1fr; }
   .pp-cards .pp-wide { grid-column: 1 / -1; }
+  .pp-hero { margin: -16px -24px 0; }
+  .pp-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .pp-day { min-height: 72px; padding: 7px; }
   .pp-day .pp-dl { display: block; }
   .pp-sheet-bg { align-items: center; padding: 24px; }
@@ -121,6 +146,10 @@ textarea.pp-input { height: auto; min-height: 84px; padding: 12px 14px; resize: 
   .pp-head-in { padding: 0 32px; }
   .pp-detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: start; }
   .pp-detail-pics { position: sticky; top: 84px; }
+  .pp-hero { margin: 0; border: 1px solid ${C.line}; }
+  .pp-hero > button { max-height: none; }
+  .pp-info { padding-bottom: 0; }
+  .pp-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .pp-gal { margin: 0; }
   .pp-strip { margin: 0; padding: 0; flex-wrap: wrap; }
   .pp-act { position: static; padding: 0; border: 0; }
@@ -280,22 +309,22 @@ function Show({ cat, open, setOpen }) {
       {banner && <div style={{ display: 'flex', alignItems: 'stretch', flexWrap: 'wrap' }}><Bar h={30}>{banner.title || 'Offer'}</Bar>{banner.subtitle && <span style={{ background: C.star, padding: '6px 10px', display: 'flex', alignItems: 'center' }}><Data color={C.ch} size={11}>{banner.subtitle}</Data></span>}</div>}
       <div>
         <Data size={11}>{cat.store ? `EDT ${cat.store.name} · ${products.length} products` : `${products.length} products`}</Data>
-        <Display size={32} style={{ marginTop: 4 }}>Show a product.</Display>
+        <Display size={32} style={{ marginTop: 4 }}>On display today.</Display>
       </div>
-      {products.length > 6 && <label className="pp-search"><Search size={16} color={C.clay} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products" aria-label="Search products" />{q && <button type="button" aria-label="Clear" onClick={() => setQ('')} style={{ border: 0, background: 'none', padding: 4 }}><X size={15} /></button>}</label>}
+      {products.length > 10 && <label className="pp-search"><Search size={16} color={C.clay} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products" aria-label="Search products" />{q && <button type="button" aria-label="Clear" onClick={() => setQ('')} style={{ border: 0, background: 'none', padding: 4 }}><X size={15} /></button>}</label>}
       {cats.length > 2 && <div className="pp-chips">{cats.map((c) => <button key={c} type="button" className="pp-chip" aria-pressed={kind === c} onClick={() => setKind(c)}>{c === 'all' ? 'All' : c === 'beauty' ? 'Beauty' : c === 'kitchen' ? 'Kitchen' : c}</button>)}</div>}
       {shown.length === 0 ? <Text color={C.clay}>{products.length ? 'No products match.' : 'No products are switched on yet.'}</Text> : (
         <div className="pp-grid">
           {shown.map((p) => (
             <button key={p.id} type="button" className="pp-card edt-press" onClick={() => setOpen({ product: p, view: 'detail' })}>
-              <div className="pp-pic"><Img src={p.cutout || sized(p.image, 480)} fit="contain" pos={p.cutout ? 'center bottom' : 'center'} style={{ position: 'absolute', inset: p.cutout ? '10% 8% 0' : '6%', background: 'transparent' }} /></div>
-              <Text size={16} weight={500} lh={1.2} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{shortName(p)}</Text>
-              <span style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
+              <div className="pp-pic"><Img src={p.cutout || sized(p.image, 520)} fit="contain" pos={p.cutout ? 'center bottom' : 'center'} style={{ position: 'absolute', inset: p.cutout ? '6% 6% 0' : '6%', background: 'transparent' }} /></div>
+              <Text size={16} weight={500} lh={1.2} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' }}>{shortName(p)}</Text>
+              <span style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap', marginTop: -2 }}>
                 <Data color={p.offerLabel ? C.or : C.ch} size={13}>{formatPrice(p.price)}</Data>
                 {p.compareAt > p.price && <Data size={11} style={{ textDecoration: 'line-through' }}>{formatPrice(p.compareAt)}</Data>}
               </span>
-              {p.offerLabel && <Bar h={22} style={{ alignSelf: 'flex-start', maxWidth: '100%', overflow: 'hidden' }}>{p.offerLabel}</Bar>}
-              {p.rating ? <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Stars value={p.rating} size={11} /><Data size={10}>{`${p.rating.toFixed(1)} · ${p.reviewCount}`}</Data></span> : null}
+              {p.offerLabel && <Data color={C.or} size={10} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' }}>{p.offerLabel}</Data>}
+              {p.tagline && <Text size={13} color={C.clay} lh={1.3} style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{p.tagline}</Text>}
             </button>
           ))}
         </div>
@@ -314,150 +343,244 @@ function useCountdown(endsAt) {
   return d > 0 ? `${d}d ${two(h)}h` : `${two(h)}:${two(m)}:${two(s)}`;
 }
 
+// The product page is built for showing a customer: the product on white at the
+// top, then big tiles for the proof a customer asks for — photos, real videos,
+// test reports, the comparison and reviews — each opening full screen so the
+// phone can be turned towards the customer.
 function Detail({ product: p, library, store, whatsapp, shopUrl, onCompare }) {
-  const pics = [...new Set([p.cutout, ...(p.images || []), p.image].filter(Boolean))];
+  const hero = [...new Set([p.cutout, p.image, ...(p.images || [])].filter(Boolean))];
+  const photos = [...new Set([...(p.images || []), p.image].filter(Boolean))];
   const [at, setAt] = useState(0);
   const gal = useRef(null);
   const onScroll = () => { const g = gal.current; if (g) setAt(Math.round(g.scrollLeft / g.clientWidth)); };
   const goPic = (k) => { const g = gal.current; if (g) g.scrollTo({ left: k * g.clientWidth, behavior: 'smooth' }); setAt(k); };
   const vids = (p.videoIds || []).map((id) => library.find((v) => v.id === id)).filter(Boolean);
-  const [playing, setPlaying] = useState(null);
-  const [report, setReport] = useState(null);
-  const [send, setSend] = useState(false);
-  const [more, setMore] = useState(false);
-  const pts = points(p);
   const reviews = p.reviews || [];
-  const reports = p.reports || [];
+  const reports = (p.reports || []).filter((r) => r.pages?.length || r.pdf);
+  const [full, setFull] = useState(null); // { kind: 'photos'|'videos'|'report'|'reports'|'reviews', start }
+  const [send, setSend] = useState(false);
+  const pts = points(p);
   const left = useCountdown(p.offerTimer ? p.offerEndsAt : null);
   const canCompare = (p.specs || []).some((r) => r.alt || r.alt2);
   const was = p.compareAt && p.compareAt > p.price ? formatPrice(p.compareAt) : null;
+  const tiles = [
+    photos.length > 0 && { id: 'photos', label: 'Photos', count: photos.length, img: sized(photos[Math.min(1, photos.length - 1)], 600), open: () => setFull({ kind: 'photos', start: 0 }) },
+    vids.length > 0 && { id: 'videos', label: 'Real videos', count: vids.length, img: vids[0].thumb, play: true, open: () => setFull({ kind: 'videos', start: 0 }) },
+    reports.length > 0 && { id: 'reports', label: reports.length === 1 ? 'Test report' : 'Test reports', count: reports.length, img: reports[0].pages?.[0], doc: true, open: () => setFull(reports.length === 1 ? { kind: 'report', report: reports[0] } : { kind: 'reports' }) },
+    canCompare && { id: 'compare', label: 'Compare', sub: `vs ${p.compareLabel || 'the usual'}`, img: p.compareImage || null, cmp: true, open: onCompare },
+    reviews.length > 0 && { id: 'reviews', label: 'Reviews', sub: p.rating ? `${p.rating.toFixed(1)} ★ · ${p.reviewCount}` : `${reviews.length}`, img: reviews.find((r) => r.photos?.[0])?.photos?.[0] || null, open: () => setFull({ kind: 'reviews' }) },
+  ].filter(Boolean);
   return (
     <div className="pp-detail">
-      <div className="pp-detail-pics" style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
-        <div className="pp-gal" ref={gal} onScroll={onScroll}>
-          {pics.map((u) => <div key={u}><Img src={sized(u, 1000)} fit="contain" pos={u === p.cutout ? 'center bottom' : 'center'} style={{ position: 'absolute', inset: u === p.cutout ? '10% 8% 0' : '4%', background: 'transparent' }} /></div>)}
+      <div className="pp-detail-pics">
+        <div className="pp-hero" ref={gal} onScroll={onScroll}>
+          {hero.map((u, k) => (
+            <button key={u} type="button" aria-label="Open photos" onClick={() => setFull({ kind: 'photos', start: Math.max(0, photos.indexOf(u)) })} style={{ border: 0, padding: 0, background: C.wh, cursor: 'zoom-in' }}>
+              <Img src={sized(u, 1000)} fit="contain" pos={u === p.cutout ? 'center bottom' : 'center'} style={{ position: 'absolute', inset: u === p.cutout ? '8% 6% 0' : '3%', background: 'transparent' }} />
+              {k === 0 && hero.length > 1 && <span style={{ position: 'absolute', right: 10, bottom: 10, background: 'rgba(255,255,255,.9)', padding: '4px 8px', border: `1px solid ${C.line}` }}><Data color={C.ch} size={10}>{`1 / ${hero.length}`}</Data></span>}
+            </button>
+          ))}
         </div>
-        {pics.length > 1 && <div className="pp-dots" aria-hidden>{pics.map((u, k) => <span key={u} data-on={k === at} />)}</div>}
-        {pics.length > 1 && (
-          <div className="pp-strip">
-            {pics.map((u, k) => <button key={u} type="button" aria-label={`Photo ${k + 1}`} onClick={() => goPic(k)} style={{ width: 56, height: 56, flex: 'none', padding: 0, border: 0, outline: k === at ? `2px solid ${C.ch}` : `1px solid ${C.line}`, outlineOffset: -1, background: C.wh, position: 'relative', cursor: 'pointer' }}><Img src={sized(u, 160)} fit="contain" style={{ position: 'absolute', inset: 2, background: C.wh }} /></button>)}
-          </div>
-        )}
+        {hero.length > 1 && <div className="pp-dots" aria-hidden>{hero.slice(0, 12).map((u, k) => <span key={u} data-on={k === Math.min(at, 11)} onClick={() => goPic(k)} />)}</div>}
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 18, minWidth: 0 }}>
+      <div className="pp-info">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {p.tagline && <Data size={11}>{p.tagline}</Data>}
-          <Display size={p.title.length > 24 ? 30 : 38}>{shortName(p)}</Display>
+          <Display size={p.title.length > 24 ? 32 : 40}>{shortName(p)}</Display>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
-            <Text size={26} lh={1}>{formatPrice(p.price)}</Text>
-            {was && <Text size={16} color={C.clay} lh={1} style={{ textDecoration: 'line-through' }}>{was}</Text>}
+            <Text size={28} lh={1}>{formatPrice(p.price)}</Text>
+            {was && <Text size={17} color={C.clay} lh={1} style={{ textDecoration: 'line-through' }}>{was}</Text>}
             <Data size={10}>Incl. taxes</Data>
           </div>
           {p.offerLabel && <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}><Bar h={26}>{p.offerLabel}</Bar>{left && <Data color={C.or} size={11} style={{ fontVariantNumeric: 'tabular-nums' }}>{`Ends in ${left}`}</Data>}</div>}
-          {p.rating ? <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Stars value={p.rating} size={15} /><Data color={C.ch} size={11}>{`${p.rating.toFixed(1)} · ${p.reviewCount} reviews`}</Data></div> : null}
+          {p.rating ? <button type="button" onClick={() => reviews.length && setFull({ kind: 'reviews' })} style={{ display: 'flex', alignItems: 'center', gap: 8, border: 0, background: 'none', padding: 0, cursor: reviews.length ? 'pointer' : 'default', alignSelf: 'flex-start' }}><Stars value={p.rating} size={15} /><Data color={C.ch} size={11}>{`${p.rating.toFixed(1)} · ${p.reviewCount} reviews`}</Data></button> : null}
         </div>
+
+        {tiles.length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <Data color={C.ch} size={11}>Show the customer</Data>
+            <div className="pp-tiles">
+              {tiles.map((t) => (
+                <button key={t.id} type="button" className="pp-tile edt-press" onClick={t.open}>
+                  <div className="pp-tile-pic" data-dark={Boolean(t.play)}>
+                    {t.img ? <Img src={t.img} fit={t.doc || t.cmp ? 'contain' : 'cover'} pos={t.doc ? 'top' : 'center'} style={{ position: 'absolute', inset: t.doc || t.cmp ? 8 : 0, background: 'transparent' }} />
+                      : t.cmp ? <span style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}><Columns3 size={30} color={C.clay} /></span>
+                        : t.id === 'reviews' ? <span style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}><span style={{ ...SANS, fontSize: 40, fontWeight: 300 }}>{p.rating ? p.rating.toFixed(1) : '★'}</span></span> : null}
+                    {t.play && <span className="pp-play" />}
+                    {t.doc && <span style={{ position: 'absolute', left: 8, top: 8, background: C.ch, color: C.wh, padding: '3px 6px', display: 'flex', gap: 4, alignItems: 'center' }}><FileText size={11} /><Data color={C.wh} size={9}>PDF</Data></span>}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, width: '100%' }}>
+                    <Text size={15} weight={500} lh={1.2} style={{ flex: 1, minWidth: 0 }}>{t.label}</Text>
+                    <Data color={C.ch} size={11}>{t.count != null ? t.count : ''}</Data>
+                  </div>
+                  {t.sub && <Data size={10} style={{ marginTop: -4 }}>{t.sub}</Data>}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {pts.length > 0 && (
           <div className="pp-sec">
+            <Data color={C.ch} size={11}>Why it’s different</Data>
             {pts.map((t, k) => <div key={t} style={{ display: 'flex', gap: 12 }}><Data color={p.category === 'beauty' ? '#7C8A00' : C.or} size={12} style={{ paddingTop: 3 }}>{String(k + 1).padStart(2, '0')}</Data><Text size={15} lh={1.45}>{t}</Text></div>)}
-          </div>
-        )}
-
-        <div className="pp-act">
-          <Btn kind="dark" h={50} style={{ flex: '1.5 1 0', padding: '0 10px' }} icon={<Send size={17} />} onClick={() => setSend(true)}>Send to customer</Btn>
-          {canCompare && <Btn kind="light" h={50} style={{ flex: '1 1 0', padding: '0 10px' }} icon={<Columns3 size={17} />} onClick={onCompare}>Compare</Btn>}
-        </div>
-
-        {vids.length > 0 && (
-          <div className="pp-sec">
-            <Data color={C.ch} size={11}>{`Customer videos · ${vids.length}`}</Data>
-            <div className="pp-strip">
-              {vids.map((v, k) => (
-                <button key={v.id} type="button" onClick={() => setPlaying(k)} aria-label={`Play video ${k + 1}`} style={{ position: 'relative', width: 120, flex: 'none', aspectRatio: isPortraitVideo(v) ? '9/16' : '16/10', alignSelf: 'flex-start', padding: 0, border: 0, background: C.ch, cursor: 'pointer', overflow: 'hidden' }}>
-                  {v.thumb && <Img src={v.thumb} style={{ position: 'absolute', inset: 0 }} />}
-                  <span style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}><span style={{ width: 36, height: 36, borderRadius: '50%', background: 'rgba(255,255,255,.9)', display: 'grid', placeItems: 'center' }}><span style={{ width: 0, height: 0, borderLeft: `11px solid ${C.ch}`, borderTop: '7px solid transparent', borderBottom: '7px solid transparent', marginLeft: 3 }} /></span></span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {reports.length > 0 && (
-          <div className="pp-sec">
-            <Data color={C.ch} size={11}>{`Test reports · ${reports.length}`}</Data>
-            <div className="pp-strip">
-              {reports.map((r) => (
-                <button key={r.id} type="button" onClick={() => setReport(r)} style={{ width: 120, flex: 'none', display: 'flex', flexDirection: 'column', gap: 6, padding: 0, border: 0, background: 'none', textAlign: 'left', cursor: 'pointer' }}>
-                  <div style={{ position: 'relative', aspectRatio: '3/4', background: C.star, border: `1px solid ${C.line}`, overflow: 'hidden' }}>
-                    <Img src={r.pages?.[0]} fit="cover" style={{ position: 'absolute', inset: 0, objectPosition: 'top' }} />
-                    <span style={{ position: 'absolute', left: 6, top: 6, display: 'flex', alignItems: 'center', gap: 4, background: C.ch, color: C.wh, padding: '3px 6px' }}><FileText size={11} /><Data color={C.wh} size={9}>{`${r.pages?.length || 0} pg`}</Data></span>
-                  </div>
-                  <Text size={13} lh={1.3}>{r.title}</Text>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {reviews.length > 0 && (
-          <div className="pp-sec">
-            <Data color={C.ch} size={11}>{`Reviews · ${p.reviewCount || reviews.length}`}</Data>
-            {(more ? reviews : reviews.slice(0, 3)).map((r) => (
-              <div key={r.id} style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingBottom: 12, borderBottom: `1px solid ${C.line}` }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><Stars value={r.rating} size={12} /><Data color={C.ch} size={10}>{r.author}</Data>{r.verified && <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><BadgeCheck size={12} color={C.ok} /><Data size={9}>Verified</Data></span>}</div>
-                <Text size={14} lh={1.45} style={{ whiteSpace: 'pre-line' }}>{r.text}</Text>
-              </div>
-            ))}
-            {reviews.length > 3 && <button type="button" onClick={() => setMore(!more)} style={{ alignSelf: 'flex-start', border: 0, background: 'none', padding: 0, textDecoration: 'underline', cursor: 'pointer' }}><Data color={C.ch} size={11}>{more ? 'Show fewer' : `Show all ${reviews.length}`}</Data></button>}
           </div>
         )}
 
         {p.description && (
           <details className="pp-sec">
-            <summary style={{ cursor: 'pointer', listStyle: 'none' }}><Data color={C.ch} size={11}>Details ▾</Data></summary>
+            <summary style={{ cursor: 'pointer', listStyle: 'none', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}><Data color={C.ch} size={11}>Full details</Data><Plus size={16} /></summary>
             <Text size={14} color={C.clay} lh={1.6} style={{ whiteSpace: 'pre-line', marginTop: 10 }}>{p.description}</Text>
           </details>
         )}
         {p.handle && <a href={`${shopUrl}/products/${p.handle}`} target="_blank" rel="noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 8, color: C.ch, textDecoration: 'none' }}><Globe size={15} /><Data color={C.ch} size={11}>Open on edtworld.com</Data></a>}
-        <div style={{ height: 70 }} className="pp-act-space" />
+
+        <div className="pp-act">
+          <Btn kind="dark" h={52} style={{ flex: 1, padding: '0 12px' }} icon={<Send size={17} />} onClick={() => setSend(true)}>Send to customer</Btn>
+        </div>
       </div>
 
-      {playing !== null && <Player videos={vids} start={playing} onClose={() => setPlaying(null)} />}
-      {report && <ReportPages report={report} onClose={() => setReport(null)} />}
+      {full?.kind === 'photos' && <PhotoViewer photos={photos} start={full.start} title={shortName(p)} onClose={() => setFull(null)} />}
+      {full?.kind === 'videos' && <Reels videos={vids} start={full.start} title={shortName(p)} onClose={() => setFull(null)} />}
+      {full?.kind === 'reports' && <ReportList reports={reports} title={shortName(p)} onPick={(r) => setFull({ kind: 'report', report: r, back: 'reports' })} onClose={() => setFull(null)} />}
+      {full?.kind === 'report' && <ReportPages report={full.report} onClose={() => setFull(full.back ? { kind: full.back } : null)} />}
+      {full?.kind === 'reviews' && <ReviewsView product={p} reviews={reviews} onClose={() => setFull(null)} />}
       {send && <SendSheet product={p} store={store} whatsapp={whatsapp} onClose={() => setSend(false)} />}
     </div>
   );
 }
 
-function Player({ videos, start, onClose }) {
-  const [k, setK] = useState(start);
-  const v = videos[k];
-  const next = () => setK((x) => (x + 1) % videos.length);
+// Full screen layer with a close button. Locks the page behind it.
+function Full({ title, sub, dark, onClose, children, right }) {
+  useEffect(() => { const k = (e) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', k); document.body.style.overflow = 'hidden'; return () => { window.removeEventListener('keydown', k); document.body.style.overflow = ''; }; }, [onClose]);
+  const fg = dark ? C.wh : C.ch;
   return (
-    <div className="pp-player" role="dialog" aria-label="Video">
-      <video key={v.id} src={v.url} poster={v.thumb || undefined} autoPlay playsInline controls onEnded={next} style={{ maxWidth: '100%', maxHeight: '100%', width: '100%', height: '100%', objectFit: 'contain' }} />
-      <button type="button" aria-label="Close" onClick={onClose} style={{ position: 'absolute', top: 'calc(12px + env(safe-area-inset-top))', right: 12, width: 44, height: 44, borderRadius: '50%', border: 0, background: 'rgba(255,255,255,.92)', display: 'grid', placeItems: 'center', cursor: 'pointer' }}><X size={20} /></button>
-      {videos.length > 1 && <>
-        <button type="button" aria-label="Previous video" onClick={() => setK((x) => (x - 1 + videos.length) % videos.length)} style={{ position: 'absolute', left: 10, top: '50%', width: 44, height: 44, marginTop: -22, borderRadius: '50%', border: 0, background: 'rgba(255,255,255,.85)', display: 'grid', placeItems: 'center', cursor: 'pointer' }}><ChevronLeft size={20} /></button>
-        <button type="button" aria-label="Next video" onClick={next} style={{ position: 'absolute', right: 10, top: '50%', width: 44, height: 44, marginTop: -22, borderRadius: '50%', border: 0, background: 'rgba(255,255,255,.85)', display: 'grid', placeItems: 'center', cursor: 'pointer' }}><ChevronRight size={20} /></button>
-        <span style={{ position: 'absolute', bottom: 'calc(70px + env(safe-area-inset-bottom))', left: 0, right: 0, textAlign: 'center' }}><Data color={C.wh} size={11}>{`${k + 1} / ${videos.length}`}</Data></span>
-      </>}
+    <div className="pp-full" style={{ background: dark ? '#000' : C.wh }} role="dialog" aria-label={title}>
+      <div className="pp-full-bar" style={{ color: fg, background: dark ? 'linear-gradient(rgba(0,0,0,.6), rgba(0,0,0,0))' : C.wh, borderBottom: dark ? 0 : `1px solid ${C.line}` }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <Text size={16} weight={500} color={fg} lh={1.2} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{title}</Text>
+          {sub && <Data color={dark ? '#CFC8C0' : C.clay} size={10}>{sub}</Data>}
+        </div>
+        {right}
+        <button type="button" aria-label="Close" onClick={onClose} style={{ width: 44, height: 44, flex: 'none', border: dark ? 0 : `1px solid ${C.line}`, borderRadius: dark ? '50%' : 0, background: dark ? 'rgba(255,255,255,.18)' : C.wh, color: fg, display: 'grid', placeItems: 'center', cursor: 'pointer' }}><X size={20} /></button>
+      </div>
+      {children}
     </div>
   );
 }
 
-function ReportPages({ report: r, onClose }) {
+// Swipe through photos; tap a photo to zoom in, drag to look around, tap again to zoom out.
+function PhotoViewer({ photos, start, title, onClose }) {
+  const strip = useRef(null);
+  const [at, setAt] = useState(start);
+  const [zoom, setZoom] = useState(false);
+  useEffect(() => { const g = strip.current; if (g) g.scrollLeft = start * g.clientWidth; }, [start]);
+  const onScroll = () => { const g = strip.current; if (g && !zoom) setAt(Math.round(g.scrollLeft / g.clientWidth)); };
+  const go = (k) => { setZoom(false); const g = strip.current; if (g) g.scrollTo({ left: k * g.clientWidth, behavior: 'smooth' }); setAt(k); };
   return (
-    <div className="pp-player" role="dialog" aria-label={r.title} style={{ background: C.star, alignItems: 'stretch', justifyContent: 'stretch', flexDirection: 'column' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderBottom: `1px solid ${C.line}`, background: C.wh }}>
-        <Text size={15} weight={500} style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.title}</Text>
-        <button type="button" aria-label="Close" onClick={onClose} style={{ width: 40, height: 40, border: `1px solid ${C.line}`, background: C.wh, display: 'grid', placeItems: 'center', cursor: 'pointer' }}><X size={18} /></button>
+    <Full title={title} sub={`Photo ${at + 1} of ${photos.length}${zoom ? ' · tap to zoom out' : ' · tap to zoom'}`} onClose={onClose}>
+      {zoom ? (
+        <div style={{ flex: 1, overflow: 'auto', background: C.wh }} onClick={() => setZoom(false)}>
+          <img src={sized(photos[at], 2000)} alt="" style={{ width: '220%', maxWidth: 'none', display: 'block' }} />
+        </div>
+      ) : (
+        <div ref={strip} className="pp-photos" onScroll={onScroll}>
+          {photos.map((u) => <div key={u} onClick={() => setZoom(true)}><Img src={sized(u, 1400)} fit="contain" style={{ position: 'absolute', inset: 8, background: 'transparent' }} /></div>)}
+        </div>
+      )}
+      {photos.length > 1 && (
+        <div className="pp-thumbs">
+          {photos.map((u, k) => <button key={u} type="button" aria-label={`Photo ${k + 1}`} onClick={() => go(k)} style={{ width: 52, height: 52, flex: 'none', padding: 0, border: 0, outline: k === at ? `2px solid ${C.ch}` : `1px solid ${C.line}`, outlineOffset: -1, background: C.wh, position: 'relative', cursor: 'pointer' }}><Img src={sized(u, 160)} fit="cover" style={{ position: 'absolute', inset: 2 }} /></button>)}
+        </div>
+      )}
+    </Full>
+  );
+}
+
+// Customer videos, one at a time, full screen; swipe up for the next one.
+function Reels({ videos, start, title, onClose }) {
+  const box = useRef(null);
+  const refs = useRef([]);
+  const [at, setAt] = useState(start);
+  const [muted, setMuted] = useState(false);
+  useEffect(() => { const b = box.current; if (b) b.scrollTop = start * b.clientHeight; }, [start]);
+  const onScroll = () => { const b = box.current; if (b) setAt(Math.round(b.scrollTop / b.clientHeight)); };
+  useEffect(() => {
+    refs.current.forEach((v, k) => {
+      if (!v) return;
+      if (k === at) {
+        v.muted = muted;
+        v.play().catch(() => { v.muted = true; setMuted(true); v.play().catch(() => {}); });
+      } else { v.pause(); v.currentTime = 0; }
+    });
+  }, [at, muted]);
+  const next = () => { const b = box.current; if (b && at < videos.length - 1) b.scrollTo({ top: (at + 1) * b.clientHeight, behavior: 'smooth' }); };
+  return (
+    <Full dark title={title} sub={`Real video ${at + 1} of ${videos.length}${videos.length > 1 ? ' · swipe up for the next' : ''}`} onClose={onClose}
+      right={<button type="button" onClick={() => setMuted((m) => !m)} aria-label={muted ? 'Sound on' : 'Sound off'} style={{ ...MONO, height: 44, padding: '0 12px', borderRadius: 22, border: 0, background: 'rgba(255,255,255,.18)', color: C.wh, fontSize: 11, textTransform: 'uppercase', cursor: 'pointer', flex: 'none' }}>{muted ? 'Sound off' : 'Sound on'}</button>}>
+      <div ref={box} className="pp-reels" onScroll={onScroll}>
+        {videos.map((v, k) => (
+          <div key={v.id} className="pp-reel">
+            {v.thumb && <Img src={v.thumb} style={{ position: 'absolute', inset: -40, filter: 'blur(36px) brightness(.45)', transform: 'scale(1.1)' }} />}
+            <video ref={(el) => { refs.current[k] = el; }} src={Math.abs(k - at) <= 1 ? v.url : undefined} poster={v.thumb || undefined} playsInline loop={videos.length === 1} onEnded={next} preload="metadata"
+              onClick={(e) => { const el = e.currentTarget; if (el.paused) el.play().catch(() => {}); else el.pause(); }}
+              style={{ position: 'relative', width: '100%', height: '100%', objectFit: 'contain' }} />
+            {(v.credit || v.name) && <span style={{ position: 'absolute', left: 16, bottom: 'calc(20px + env(safe-area-inset-bottom))', right: 16 }}><Data color={C.wh} size={11}>{v.credit || v.name}</Data></span>}
+          </div>
+        ))}
       </div>
-      <div style={{ flex: 1, overflow: 'auto', padding: 12, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
-        {(r.pages || []).map((u, k) => <img key={u} src={u} alt={`Page ${k + 1}`} style={{ width: '100%', maxWidth: 820, height: 'auto', background: C.wh, boxShadow: '0 1px 3px rgba(0,0,0,.12)' }} />)}
+    </Full>
+  );
+}
+
+function ReportList({ reports, title, onPick, onClose }) {
+  return (
+    <Full title={`${title} · test reports`} sub={`${reports.length} reports`} onClose={onClose}>
+      <div style={{ flex: 1, overflow: 'auto', padding: 16 }}>
+        <div className="pp-tiles">
+          {reports.map((r) => (
+            <button key={r.id} type="button" className="pp-tile edt-press" onClick={() => onPick(r)}>
+              <div className="pp-tile-pic" style={{ aspectRatio: '3/4' }}><Img src={r.pages?.[0]} fit="cover" style={{ position: 'absolute', inset: 0, objectPosition: 'top' }} /></div>
+              <Text size={15} weight={500} lh={1.25}>{r.title}</Text>
+              {(r.lab || r.date) && <Data size={10}>{[r.lab, r.date].filter(Boolean).join(' · ')}</Data>}
+            </button>
+          ))}
+        </div>
       </div>
-    </div>
+    </Full>
+  );
+}
+
+// Report pages, readable on a phone: tap a page to zoom in.
+function ReportPages({ report: r, onClose }) {
+  const [zoom, setZoom] = useState(false);
+  return (
+    <Full title={r.title} sub={[r.lab, r.date, r.pages?.length ? `${r.pages.length} page${r.pages.length === 1 ? '' : 's'}` : null, zoom ? 'tap to zoom out' : 'tap to zoom'].filter(Boolean).join(' · ')} onClose={onClose}
+      right={r.pdf ? <a href={r.pdf} target="_blank" rel="noreferrer" style={{ ...MONO, height: 44, padding: '0 12px', border: `1px solid ${C.line}`, display: 'flex', alignItems: 'center', fontSize: 11, textTransform: 'uppercase', color: C.ch, textDecoration: 'none', flex: 'none' }}>PDF</a> : null}>
+      <div onClick={() => setZoom((z) => !z)} style={{ flex: 1, overflow: 'auto', background: C.star, padding: 10, display: 'flex', flexDirection: 'column', alignItems: zoom ? 'flex-start' : 'center', gap: 10 }}>
+        {(r.pages || []).map((u, k) => <img key={u} src={u} alt={`Page ${k + 1}`} style={{ width: zoom ? '200%' : '100%', maxWidth: zoom ? 'none' : 900, height: 'auto', background: C.wh, boxShadow: '0 1px 3px rgba(0,0,0,.12)', flex: 'none' }} />)}
+        {!r.pages?.length && r.pdf && <a href={r.pdf} target="_blank" rel="noreferrer"><Btn kind="dark" h={48}>Open the PDF</Btn></a>}
+      </div>
+    </Full>
+  );
+}
+
+function ReviewsView({ product: p, reviews, onClose }) {
+  return (
+    <Full title={`${shortName(p)} · reviews`} sub={p.rating ? `${p.rating.toFixed(1)} out of 5 · ${p.reviewCount} reviews on edtworld.com` : null} onClose={onClose}>
+      <div style={{ flex: 1, overflow: 'auto' }}>
+        <div style={{ maxWidth: 720, margin: '0 auto', padding: '8px 16px 32px' }}>
+          {reviews.map((r) => (
+            <div key={r.id} style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '16px 0', borderBottom: `1px solid ${C.line}` }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><Stars value={r.rating} size={14} /><Data color={C.ch} size={11}>{r.author}</Data>{r.verified && <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><BadgeCheck size={13} color={C.ok} /><Data size={10}>Verified buyer</Data></span>}</div>
+              <Text size={16} lh={1.5} style={{ whiteSpace: 'pre-line' }}>{r.text}</Text>
+              {r.photos?.length > 0 && <div style={{ display: 'flex', gap: 8, overflowX: 'auto' }}>{r.photos.map((u) => <div key={u} style={{ width: 110, height: 110, flex: 'none', position: 'relative', background: C.star }}><Img src={u} style={{ position: 'absolute', inset: 0 }} /></div>)}</div>}
+            </div>
+          ))}
+        </div>
+      </div>
+    </Full>
   );
 }
 
@@ -637,70 +760,125 @@ function Today({ me, setMe }) {
 
 const Stat = ({ k, v }) => <div><div style={{ ...SANS, fontWeight: 300, fontSize: 26, letterSpacing: '-0.03em', lineHeight: 1.1 }}>{v}</div><Data size={10}>{k}</Data></div>;
 
+// Camera + location for checking in from a phone. Browsers only show their
+// "Allow" prompt after a tap on the page, and stay quiet once a site was blocked,
+// so the request is made from a button and every failure says how to fix it.
+const UA = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+const IN_APP = /FBAN|FBAV|Instagram|WhatsApp|Line\/|Snapchat|; wv\)/i.test(UA);
+const IOS = /iPhone|iPad|iPod/i.test(UA);
+const unblockHelp = (what) => (IOS
+  ? `${what} is blocked. On iPhone: Settings → Safari (or Chrome) → ${what} → Allow, and Settings → Privacy → Location Services → on. Then come back and tap Try again.`
+  : `${what} is blocked for this site. Tap the icon left of store.edtlife.com in the address bar → Permissions → ${what} → Allow. Then tap Try again.`);
+
 function Selfie({ checkingOut, onClose, onDone }) {
-  const video = useRef(null); const stream = useRef(null);
-  const [cam, setCam] = useState('starting');
-  const [geo, setGeo] = useState('finding'); const where = useRef(null);
+  const video = useRef(null); const stream = useRef(null); const where = useRef(null);
+  const [cam, setCam] = useState('idle'); // idle | starting | on | denied | missing | busy | off
+  const [geo, setGeo] = useState('idle'); // idle | finding | ok | denied | unavailable | off
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+
   const findMe = useCallback(() => {
     if (!navigator.geolocation) { setGeo('off'); return; }
     setGeo('finding');
     navigator.geolocation.getCurrentPosition(
       (pos) => { where.current = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy }; setGeo('ok'); },
-      () => setGeo('off'), { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+      (e) => setGeo(e.code === 1 ? 'denied' : 'unavailable'),
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 },
     );
   }, []);
+  const startCam = useCallback(() => {
+    if (!navigator.mediaDevices?.getUserMedia) { setCam('off'); return; }
+    setCam('starting');
+    stream.current?.getTracks().forEach((t) => t.stop());
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 960 } }, audio: false })
+      .then((s) => { stream.current = s; setCam('on'); requestAnimationFrame(() => { if (video.current) { video.current.srcObject = s; video.current.play().catch(() => {}); } }); })
+      .catch((e) => setCam(e?.name === 'NotAllowedError' || e?.name === 'SecurityError' ? 'denied' : e?.name === 'NotFoundError' || e?.name === 'OverconstrainedError' ? 'missing' : e?.name === 'NotReadableError' ? 'busy' : 'off'));
+  }, []);
+  // Both prompts from the same tap.
+  const allow = () => { setErr(''); findMe(); startCam(); };
+
+  // Already allowed before? Start straight away, no tap needed.
   useEffect(() => {
-    findMe();
     let dead = false;
-    navigator.mediaDevices?.getUserMedia({ video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 960 } }, audio: false })
-      .then((s) => { if (dead) { s.getTracks().forEach((t) => t.stop()); return; } stream.current = s; if (video.current) { video.current.srcObject = s; video.current.play().catch(() => {}); } setCam('on'); })
-      .catch(() => setCam('off'));
+    const q = (name) => (navigator.permissions?.query ? navigator.permissions.query({ name }).then((r) => r.state).catch(() => 'prompt') : Promise.resolve('prompt'));
+    Promise.all([q('camera'), q('geolocation')]).then(([c, g]) => {
+      if (dead) return;
+      if (g === 'granted') findMe(); else if (g === 'denied') setGeo('denied');
+      if (c === 'granted') startCam(); else if (c === 'denied') setCam('denied');
+    });
     return () => { dead = true; stream.current?.getTracks().forEach((t) => t.stop()); };
-  }, [findMe]);
+  }, [findMe, startCam]);
+  useEffect(() => { if (cam === 'on' && video.current && stream.current && !video.current.srcObject) { video.current.srcObject = stream.current; video.current.play().catch(() => {}); } }, [cam]);
+
   const send = async (blob) => {
-    if (!where.current) { setErr('Location is needed to check in from your phone. Allow location for this page and try again.'); return; }
+    if (!where.current) { setErr('Your location is needed to check in from your phone.'); return; }
     setBusy(true); setErr('');
     try { onDone(await call('attend', { imageBase64: await blobToBase64(blob), mime: blob.type, ...where.current })); } catch (x) { setErr(x.message); setBusy(false); }
   };
-  const shoot = () => {
-    const v = video.current; if (!v?.videoWidth) return;
-    const side = Math.min(v.videoWidth, v.videoHeight); const out = Math.min(720, side);
+  const square = (src, w, h, mirror) => {
+    const side = Math.min(w, h); const out = Math.min(720, side);
     const c = document.createElement('canvas'); c.width = out; c.height = out;
-    const g = c.getContext('2d'); g.translate(out, 0); g.scale(-1, 1);
-    g.drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, 0, 0, out, out);
-    canvasToWebp(c, 0.8).then(send);
+    const g = c.getContext('2d'); if (mirror) { g.translate(out, 0); g.scale(-1, 1); }
+    g.drawImage(src, (w - side) / 2, (h - side) / 2, side, side, 0, 0, out, out);
+    return canvasToWebp(c, 0.8);
   };
-  // No camera access in the page: the phone's own camera app, front camera.
+  const shoot = () => { const v = video.current; if (v?.videoWidth) square(v, v.videoWidth, v.videoHeight, true).then(send); };
+  // No live camera in the page: the phone's own camera app (front camera).
   const fromFile = (e) => {
     const f = e.target.files?.[0]; if (!f) return;
-    const img = new Image(); img.onload = () => {
-      const side = Math.min(img.width, img.height); const out = Math.min(720, side);
-      const c = document.createElement('canvas'); c.width = out; c.height = out;
-      c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, out, out);
-      canvasToWebp(c, 0.8).then(send);
-    }; img.src = URL.createObjectURL(f);
+    const img = new Image(); img.onload = () => square(img, img.width, img.height, false).then(send); img.src = URL.createObjectURL(f);
   };
+
+  const needTap = cam === 'idle' || (geo === 'idle' && cam !== 'on');
+  const camNote = { denied: unblockHelp('Camera'), missing: 'No front camera found. Use the button below to take the photo with your camera app.', busy: 'Another app is using the camera. Close it, then tap Try again.', off: 'This browser can’t open the camera here. Use the button below to take the photo with your camera app.' }[cam];
+  const geoNote = { denied: unblockHelp('Location'), unavailable: 'Your phone couldn’t find your location. Turn on Location in your phone’s quick settings, then tap Try again.', off: 'This browser can’t share your location. Open the page in Chrome or Safari.' }[geo];
+
   return (
     <Sheet title={checkingOut ? 'Check out' : 'Check in'} onClose={onClose}>
-      <div style={{ position: 'relative', width: 'min(72vw, 280px)', aspectRatio: '1/1', margin: '0 auto', borderRadius: '50%', overflow: 'hidden', background: C.ch }}>
-        <video ref={video} playsInline muted style={{ width: '100%', height: '100%', objectFit: 'cover', transform: 'scaleX(-1)', display: cam === 'on' ? 'block' : 'none' }} />
-        {cam !== 'on' && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', padding: 24, textAlign: 'center' }}><Data color={C.dune} size={11}>{cam === 'starting' ? 'Starting camera…' : 'Camera not available here'}</Data></div>}
+      {IN_APP && (
+        <div style={{ background: '#FFF1E8', padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <Text size={14} lh={1.4}>This looks like the WhatsApp or Instagram browser, which can’t use the camera or location. Open the link in Chrome or Safari.</Text>
+          <Btn kind="light" h={40} onClick={() => { navigator.clipboard?.writeText(`${window.location.origin}/p`).catch(() => {}); }}>Copy the link</Btn>
+        </div>
+      )}
+      <div style={{ position: 'relative', width: 'min(70vw, 280px)', aspectRatio: '1/1', margin: '0 auto', borderRadius: '50%', overflow: 'hidden', background: C.ch, flex: 'none' }}>
+        <video ref={video} playsInline muted autoPlay style={{ width: '100%', height: '100%', objectFit: 'cover', transform: 'scaleX(-1)', display: cam === 'on' ? 'block' : 'none' }} />
+        {cam !== 'on' && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', padding: 24, textAlign: 'center' }}><div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}><Camera size={30} color={C.dune} /><Data color={C.dune} size={10}>{cam === 'starting' ? 'Starting camera…' : cam === 'idle' ? 'Camera' : 'Camera not on'}</Data></div></div>}
       </div>
-      <Text size={14} color={C.clay} lh={1.45} style={{ textAlign: 'center' }}>A quick photo. Your photo, the time and where you are are saved for your attendance.</Text>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-        <MapPin size={14} color={geo === 'ok' ? C.ok : C.or} />
-        <Data color={geo === 'ok' ? C.ok : geo === 'finding' ? C.clay : C.or} size={11}>{geo === 'ok' ? 'Location found' : geo === 'finding' ? 'Finding your location…' : 'Location is off'}</Data>
-        {geo === 'off' && <button type="button" onClick={findMe} style={{ border: 0, background: 'none', textDecoration: 'underline', cursor: 'pointer', padding: 0 }}><Data color={C.ch} size={11}>Try again</Data></button>}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <Row ok={cam === 'on'} wait={cam === 'starting'} label={cam === 'on' ? 'Camera on' : cam === 'starting' ? 'Opening camera…' : 'Camera'} />
+        <Row ok={geo === 'ok'} wait={geo === 'finding'} label={geo === 'ok' ? 'Location found' : geo === 'finding' ? 'Finding your location…' : 'Location'} />
       </div>
-      {geo === 'off' && <Text size={13} color={C.clay} lh={1.4} style={{ textAlign: 'center' }}>Allow location for store.edtlife.com in your browser settings, then tap Try again.</Text>}
-      {err && <Text size={14} color={C.or}>{err}</Text>}
-      {cam === 'on'
-        ? <Btn kind={checkingOut ? 'dark' : 'lime'} h={52} icon={<Camera size={18} />} disabled={busy || geo !== 'ok'} onClick={shoot}>{busy ? 'Saving…' : checkingOut ? 'Take photo and check out' : 'Take photo and check in'}</Btn>
-        : cam === 'off' && <label style={{ display: 'block' }}><input type="file" accept="image/*" capture="user" onChange={fromFile} style={{ display: 'none' }} disabled={busy || geo !== 'ok'} /><span style={{ ...MONO, height: 52, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, background: geo === 'ok' ? C.ch : C.line, color: C.wh, fontSize: 13, textTransform: 'uppercase', cursor: 'pointer' }}><Camera size={18} />{busy ? 'Saving…' : 'Open camera'}</span></label>}
+      {needTap ? (
+        <>
+          <Text size={14} color={C.clay} lh={1.45}>Your photo, the time and where you are are saved for your attendance. Tap below, then choose <b>Allow</b> for the camera and for location.</Text>
+          <Btn kind="lime" h={52} icon={<MapPin size={17} />} onClick={allow}>Allow camera and location</Btn>
+        </>
+      ) : (
+        <>
+          {camNote && <Text size={13} color={C.or} lh={1.45}>{camNote}</Text>}
+          {geoNote && <Text size={13} color={C.or} lh={1.45}>{geoNote}</Text>}
+          {(cam === 'denied' || cam === 'busy' || geo === 'denied' || geo === 'unavailable') && <Btn kind="light" h={44} onClick={allow}>Try again</Btn>}
+          {err && <Text size={14} color={C.or}>{err}</Text>}
+          {cam === 'on'
+            ? <Btn kind={checkingOut ? 'dark' : 'lime'} h={52} icon={<Camera size={18} />} disabled={busy || geo !== 'ok'} onClick={shoot}>{busy ? 'Saving…' : geo === 'finding' ? 'Finding location…' : checkingOut ? 'Take photo and check out' : 'Take photo and check in'}</Btn>
+            : cam !== 'starting' && (
+              <label style={{ display: 'block', flex: 'none' }}>
+                <input type="file" accept="image/*" capture="user" onChange={fromFile} style={{ display: 'none' }} disabled={busy || geo !== 'ok'} />
+                <span style={{ ...MONO, height: 52, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, background: geo === 'ok' ? C.ch : C.line, color: C.wh, fontSize: 13, textTransform: 'uppercase', cursor: geo === 'ok' ? 'pointer' : 'default' }}><Camera size={18} />{busy ? 'Saving…' : 'Take photo with camera app'}</span>
+              </label>
+            )}
+        </>
+      )}
     </Sheet>
   );
 }
+
+const Row = ({ ok, wait, label }) => (
+  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+    <span style={{ width: 18, height: 18, borderRadius: '50%', background: ok ? '#5E9E2F' : wait ? C.line : 'transparent', border: ok || wait ? 0 : `1.5px solid ${C.clay}`, display: 'grid', placeItems: 'center', flex: 'none' }}>{ok && <Check size={12} color={C.wh} strokeWidth={3} />}</span>
+    <Data color={ok ? C.ch : C.clay} size={11}>{label}</Data>
+  </div>
+);
 
 function ReportSheet({ me, onClose, onSaved }) {
   const old = me.today.report;
