@@ -52,7 +52,7 @@ export default function Insights({ data }) {
   const csv = () => {
     const rows = [['Date', 'Time', 'Store', 'Product', 'Name', 'Mobile', 'OK to message', 'From', 'WhatsApp'], ...leads.map((l) => {
       const d = new Date(l.created_at);
-      return [d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }), d.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' }), storeName(l.store_id), ptitle(productById.get(l.product_id)), l.name || '', l.phone, l.consent ? 'Yes' : 'No', l.source === 'tablet' ? 'Store tablet' : 'Phone page', WA[l.wa_status] || ''];
+      return [d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }), d.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' }), storeName(l.store_id), ptitle(productById.get(l.product_id)), l.name || '', l.phone, l.consent ? 'Yes' : 'No', l.source === 'tablet' ? 'Store tablet' : l.source === 'promoter' ? 'Promoter phone' : 'Phone page', WA[l.wa_status] || ''];
     })];
     const blob = new Blob([rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n')], { type: 'text/csv' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `edt-store-leads-${from.slice(0, 10)}.csv`; a.click();

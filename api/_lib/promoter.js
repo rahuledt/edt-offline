@@ -3,6 +3,7 @@
 import { db, must, check, HttpError, pinHash } from './server.js';
 
 const IST = 330 * 60000;
+export { productList };
 export const istDay = (t = Date.now()) => new Date(t + IST).toISOString().slice(0, 10);
 const dayStartIso = (day) => new Date(Date.parse(`${day}T00:00:00Z`) - IST).toISOString();
 const addDays = (day, n) => { const d = new Date(`${day}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -18,6 +19,13 @@ export async function authPromoter(d, promoterId, pin) {
   const { data: p } = await sb.from('promoters').select('*').eq('id', String(promoterId || '')).maybeSingle();
   must(p && p.active, 404, 'Not found — ask your manager to add you');
   must(!p.store_id || !d.store_id || p.store_id === d.store_id, 403, 'You are set up for another store');
+  await checkPin(p, pin);
+  return p;
+}
+
+// The PIN itself, with lockout (5 wrong tries → 10 minutes). Used by the tablet and the phone page.
+export async function checkPin(p, pin) {
+  const sb = db();
   if (p.locked_until && Date.parse(p.locked_until) > Date.now()) throw new HttpError(429, 'Too many wrong PINs — try again in 10 minutes');
   if (pinHash(p.id, String(pin || '')) !== p.pin_hash) {
     const fails = (p.failed_pins || 0) + 1;
@@ -25,10 +33,9 @@ export async function authPromoter(d, promoterId, pin) {
     throw new HttpError(403, fails >= 5 ? 'Too many wrong PINs — try again in 10 minutes' : 'Wrong PIN');
   }
   if (p.failed_pins) await sb.from('promoters').update({ failed_pins: 0, locked_until: null }).eq('id', p.id);
-  return p;
 }
 
-const lateFor = (p, iso) => {
+export const lateFor = (p, iso) => {
   if (!p.shift_start) return false;
   const t = new Date(Date.parse(iso) + IST);
   const [h, m] = p.shift_start.split(':').map(Number);
@@ -50,7 +57,7 @@ export async function me(d, { promoterId, pin, month }) {
   return dashboard(p, d, month);
 }
 
-async function dashboard(p, d, month) {
+export async function dashboard(p, d, month) {
   const sb = db();
   const today = istDay();
   const m = MONTH.test(month || '') ? month : today.slice(0, 7);
@@ -111,7 +118,9 @@ async function dashboard(p, d, month) {
 
 // End-of-day report: units sold per product, people spoken to, competitor notes.
 export async function report(d, body) {
-  const p = await authPromoter(d, body.promoterId, body.pin);
+  return reportFor(await authPromoter(d, body.promoterId, body.pin), d, body);
+}
+export async function reportFor(p, d, body) {
   const products = new Map((await productList()).map((x) => [x.id, x]));
   const sales = (Array.isArray(body.sales) ? body.sales : []).map((s) => {
     const pr = products.get(s?.productId); const qty = Math.floor(Number(s?.qty));
@@ -129,7 +138,9 @@ export async function report(d, body) {
 
 // Leave (a date range) or week off (one day; one per Monday–Sunday week).
 export async function leave(d, body) {
-  const p = await authPromoter(d, body.promoterId, body.pin);
+  return leaveFor(await authPromoter(d, body.promoterId, body.pin), d, body);
+}
+export async function leaveFor(p, d, body) {
   const sb = db();
   if (body.cancelId) {
     check(await sb.from('leave_requests').update({ status: 'cancelled' }).eq('id', String(body.cancelId)).eq('promoter_id', p.id).eq('status', 'pending'), 'Leave');

@@ -15,6 +15,10 @@
   },
   "rewrites": [
     {
+      "source": "/p",
+      "destination": "/index.html"
+    },
+    {
       "source": "/device",
       "destination": "/index.html"
     },

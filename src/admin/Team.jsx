@@ -2,7 +2,7 @@
 // targets, leave / week-off approvals, store transfers (kept out of the main
 // menu; open it from the bottom of the sidebar or /#team).
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Download, ArrowRight, MapPin, Check, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Download, ArrowRight, MapPin, Check, X, Smartphone } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient.js';
 import { C, Data, Text, Btn, Chip, Toggle, Dot } from '../ui/kit.jsx';
 import { PageHead, Field, Input, Select, Sheet, Notice, Empty, Segmented } from './dui.jsx';
@@ -17,6 +17,7 @@ const mins = (iso) => { const d = new Date(Date.parse(iso) + IST); return d.getU
 
 export default function Team({ data }) {
   const [view, setView] = useState('day');
+  const [linkCopied, setLinkCopied] = useState(false);
   const [day, setDay] = useState(istDay(new Date()));
   const [store, setStore] = useState('all');
   const [people, setPeople] = useState(null);
@@ -79,10 +80,14 @@ export default function Team({ data }) {
     ? <button type="button" onClick={() => setPhoto(urls[r.photo_path])} style={{ width: 40, height: 40, padding: 0, border: 0, borderRadius: '50%', overflow: 'hidden', cursor: 'pointer', flex: 'none' }}><img src={urls[r.photo_path]} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /></button>
     : <span style={{ width: 40, height: 40, borderRadius: '50%', background: C.star, flex: 'none' }} />);
 
+  const copyLink = async () => {
+    const url = `${window.location.origin}/p`;
+    try { await navigator.clipboard.writeText(url); setLinkCopied(true); setTimeout(() => setLinkCopied(false), 2500); } catch { window.prompt('Promoter phone link', url); }
+  };
   return (
     <>
-      <PageHead eyebrow="Promoter attendance · selfie check-in on the store tablet" title="Team"
-        actions={<><Btn kind="light" h={44} icon={<Download size={16} />} onClick={exportMonth}>Month CSV</Btn><Btn kind="dark" h={44} icon={<Plus size={16} />} onClick={() => setEdit({})}>Add promoter</Btn></>} />
+      <PageHead eyebrow="Promoter attendance · selfie check-in on the store tablet or phone" title="Team"
+        actions={<><Btn kind="light" h={44} icon={linkCopied ? <Check size={16} /> : <Smartphone size={16} />} title="Promoters sign in at this link with their mobile number and PIN" onClick={copyLink}>{linkCopied ? 'Link copied' : 'Phone link'}</Btn><Btn kind="light" h={44} icon={<Download size={16} />} onClick={exportMonth}>Month CSV</Btn><Btn kind="dark" h={44} icon={<Plus size={16} />} onClick={() => setEdit({})}>Add promoter</Btn></>} />
       {err && <Notice tone="error">{err}</Notice>}
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
         <Segmented value={view} onChange={setView} options={[['day', 'Attendance'], ['sales', 'Sales'], ['off', pending ? `Time off · ${pending}` : 'Time off'], ['people', 'Promoters']]} />
@@ -109,15 +114,15 @@ export default function Team({ data }) {
               {summary.map(({ p, first, last, worked, late, inNow, off }) => (
                 <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '12px 0', borderBottom: `1px solid ${C.line}`, flexWrap: 'wrap' }}>
                   <div style={{ flex: '1 1 180px', minWidth: 0 }}><Text size={15} weight={500} lh={1.2}>{p.name}</Text><Data size={10}>{[storeName(p.store_id), p.shift_start ? `Shift ${p.shift_start}` : null].filter(Boolean).join(' · ')}</Data></div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, width: 170 }}><Thumb r={first} /><div><Data size={10}>In</Data><Text size={14} lh={1.2}>{hm(first?.created_at)}</Text></div></div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, width: 170 }}><Thumb r={last} /><div><Data size={10}>Out</Data><Text size={14} lh={1.2}>{hm(last?.created_at)}</Text></div></div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, width: 170 }}><Thumb r={first} /><div><Data size={10}>{first && !first.device_id ? 'In · phone' : 'In'}</Data><Text size={14} lh={1.2}>{hm(first?.created_at)}</Text></div></div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, width: 170 }}><Thumb r={last} /><div><Data size={10}>{last && !last.device_id ? 'Out · phone' : 'Out'}</Data><Text size={14} lh={1.2}>{hm(last?.created_at)}</Text></div></div>
                   <Data color={C.ch} size={12} style={{ width: 80 }}>{worked ? `${Math.floor(worked / 36e5)}h ${Math.round((worked % 36e5) / 6e4)}m` : '—'}</Data>
                   <span style={{ display: 'flex', alignItems: 'center', gap: 6, width: 120 }}>
                     <Dot color={!first ? '#C9C2BA' : late ? C.or : C.ok} />
                     <Data color={C.ch} size={11}>{!first ? (off ? (off.kind === 'weekoff' ? 'Week off' : 'On leave') : 'Absent') : inNow && isToday ? (late ? 'In · late' : 'In') : late ? 'Late' : 'Done'}</Data>
                   </span>
                   {first?.lat != null
-                    ? <a href={`https://www.google.com/maps?q=${first.lat},${first.lng}`} target="_blank" rel="noreferrer" title="Where the tablet was at check-in" style={{ display: 'flex', alignItems: 'center', gap: 4, color: C.ch, width: 110 }}><MapPin size={14} /><Data color={C.ch} size={10}>{first.accuracy_m ? `Map · ±${first.accuracy_m} m` : 'Map'}</Data></a>
+                    ? <a href={`https://www.google.com/maps?q=${first.lat},${first.lng}`} target="_blank" rel="noreferrer" title={first.device_id ? 'Where the tablet was at check-in' : 'Where the phone was at check-in'} style={{ display: 'flex', alignItems: 'center', gap: 4, color: C.ch, width: 110 }}><MapPin size={14} /><Data color={C.ch} size={10}>{first.accuracy_m ? `Map · ±${first.accuracy_m} m` : 'Map'}</Data></a>
                     : <Data size={10} style={{ width: 110 }}>{first ? 'No location' : ''}</Data>}
                 </div>
               ))}
@@ -170,7 +175,7 @@ function PromoterSheet({ p, stores, onClose, onSaved }) {
       footer={<Btn kind="dark" onClick={save} disabled={busy || !f.name.trim() || (!p.id && f.pin.length !== 4)}>{busy ? 'Saving…' : 'Save'}</Btn>}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <Field label="Name"><Input value={f.name} onChange={set('name')} autoFocus /></Field>
-        <Field label="Mobile"><Input value={f.phone} onChange={set('phone')} inputMode="tel" /></Field>
+        <Field label="Mobile" hint="They sign in on their phone at store.edtlife.com/p with this number and their PIN."><Input value={f.phone} onChange={set('phone')} inputMode="tel" /></Field>
         <div style={{ display: 'flex', gap: 12 }}>
           <Field label="Store" style={{ flex: 1 }}><Select value={f.storeId} onChange={set('storeId')}><option value="">Any store</option>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
           <Field label="Shift starts" style={{ width: 150 }}><Input type="time" value={f.shiftStart} onChange={set('shiftStart')} /></Field>
@@ -181,7 +186,7 @@ function PromoterSheet({ p, stores, onClose, onSaved }) {
           <div style={{ paddingBottom: 22 }}><Segmented value={f.targetType} onChange={(v) => setF((x) => ({ ...x, targetType: v }))} options={[['units', 'Units'], ['value', '₹ value']]} /></div>
         </div>
         {p.id && <MonthTargets promoterId={p.id} />}
-        <Field label={p.id ? 'New PIN (leave empty to keep)' : 'PIN'} hint="4 digits. They type it on the tablet before the selfie."><Input value={f.pin} onChange={(e) => setF((x) => ({ ...x, pin: e.target.value.replace(/\D/g, '').slice(0, 4) }))} inputMode="numeric" placeholder="••••" style={{ letterSpacing: '0.3em', width: 140 }} /></Field>
+        <Field label={p.id ? 'New PIN (leave empty to keep)' : 'PIN'} hint="4 digits. They type it on the tablet before the selfie, and on their phone to sign in."><Input value={f.pin} onChange={(e) => setF((x) => ({ ...x, pin: e.target.value.replace(/\D/g, '').slice(0, 4) }))} inputMode="numeric" placeholder="••••" style={{ letterSpacing: '0.3em', width: 140 }} /></Field>
         {p.id && <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}><div style={{ flex: 1 }}><Text size={15}>Active</Text><Data size={10}>Inactive promoters don’t appear on the tablet</Data></div><Toggle on={f.active} onChange={(v) => setF((x) => ({ ...x, active: v }))} label="Active" /></div>}
         {moves.length > 0 && (
           <Field label="Store history">
