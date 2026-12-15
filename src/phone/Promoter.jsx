@@ -837,7 +837,7 @@ function Selfie({ checkingOut, onClose, onDone }) {
       {IN_APP && (
         <div style={{ background: '#FFF1E8', padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
           <Text size={14} lh={1.4}>This looks like the WhatsApp or Instagram browser, which can’t use the camera or location. Open the link in Chrome or Safari.</Text>
-          <Btn kind="light" h={40} onClick={() => { navigator.clipboard?.writeText(`${window.location.origin}/p`).catch(() => {}); }}>Copy the link</Btn>
+          <Btn kind="light" h={40} onClick={() => { navigator.clipboard?.writeText(`${window.location.origin}/promoter`).catch(() => {}); }}>Copy the link</Btn>
         </div>
       )}
       <div style={{ position: 'relative', width: 'min(70vw, 280px)', aspectRatio: '1/1', margin: '0 auto', borderRadius: '50%', overflow: 'hidden', background: C.ch, flex: 'none' }}>

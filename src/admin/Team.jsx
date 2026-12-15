@@ -81,7 +81,7 @@ export default function Team({ data }) {
     : <span style={{ width: 40, height: 40, borderRadius: '50%', background: C.star, flex: 'none' }} />);
 
   const copyLink = async () => {
-    const url = `${window.location.origin}/p`;
+    const url = `${window.location.origin}/promoter`;
     try { await navigator.clipboard.writeText(url); setLinkCopied(true); setTimeout(() => setLinkCopied(false), 2500); } catch { window.prompt('Promoter phone link', url); }
   };
   return (
@@ -175,7 +175,7 @@ function PromoterSheet({ p, stores, onClose, onSaved }) {
       footer={<Btn kind="dark" onClick={save} disabled={busy || !f.name.trim() || (!p.id && f.pin.length !== 4)}>{busy ? 'Saving…' : 'Save'}</Btn>}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <Field label="Name"><Input value={f.name} onChange={set('name')} autoFocus /></Field>
-        <Field label="Mobile" hint="They sign in on their phone at store.edtlife.com/p with this number and their PIN."><Input value={f.phone} onChange={set('phone')} inputMode="tel" /></Field>
+        <Field label="Mobile" hint="They sign in on their phone at store.edtlife.com/promoter with this number and their PIN."><Input value={f.phone} onChange={set('phone')} inputMode="tel" /></Field>
         <div style={{ display: 'flex', gap: 12 }}>
           <Field label="Store" style={{ flex: 1 }}><Select value={f.storeId} onChange={set('storeId')}><option value="">Any store</option>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
           <Field label="Shift starts" style={{ width: 150 }}><Input type="time" value={f.shiftStart} onChange={set('shiftStart')} /></Field>

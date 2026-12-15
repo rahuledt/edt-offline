@@ -1,4 +1,4 @@
-// EDT Offline — the promoter's phone page (store.edtlife.com/p).
+// EDT Offline — the promoter's phone page (store.edtlife.com/promoter).
 // For stores without a tablet, or when the tablet is busy: the promoter signs in
 // with their mobile number and the same 4-digit PIN they use on the tablet.
 // POST { action, token?, ... }

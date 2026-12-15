@@ -15,7 +15,7 @@
   },
   "rewrites": [
     {
-      "source": "/p",
+      "source": "/promoter",
       "destination": "/index.html"
     },
     {
@@ -87,6 +87,13 @@
           "value": "no-store"
         }
       ]
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/p",
+      "destination": "/promoter",
+      "permanent": true
     }
   ]
 }
