@@ -8,7 +8,7 @@
 //   staff     → tablet staff panel (PIN)      (switch loop, feature a product, control the TV)
 import {
   db, handler, must, check, sha256, pairCode, randomKey, pinHash, loadDevice, loadCatalog, contentRev,
-  channelFor, broadcast, toDevice, storePortrait, APP_ORIGIN, HttpError, STAFF_PIN, loadOffers, goSig,
+  channelFor, broadcast, toDevice, storePortrait, APP_ORIGIN, HttpError, staffPasswordOk, loadOffers, goSig,
 } from './_lib/server.js';
 import { authPromoter, me, report, leave, geo, placeTablet, moveTo, tabletLogin, tabletLoginPlace } from './_lib/promoter.js';
 import { sendProductLink, whatsappReady } from './_lib/whatsapp.js';
@@ -143,7 +143,7 @@ async function portrait(d, { imageBase64, mime }) {
 
 // Staff panel on the tablet. The PIN is checked here, not only on screen.
 async function staff(d, { pin, op, loopId, target, productId, hours, control }) {
-  must(String(pin || '') === STAFF_PIN, 403, 'Wrong PIN');
+  must(staffPasswordOk(pin), 403, 'Wrong password');
   if (op === 'verify') return { ok: true };
   must(d.role === 'tablet', 403, 'Only tablets have a staff panel');
   const sb = db();

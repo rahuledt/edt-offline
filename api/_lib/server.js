@@ -196,8 +196,15 @@ export async function staffEmail(req) {
   return email;
 }
 
-// Staff PIN on store devices (tablet staff panel).
-export const STAFF_PIN = String(process.env.STAFF_PIN || process.env.VITE_REMOTE_PIN || '2580');
+// Staff password on store screens (staff panel, kiosk settings). Only a salted hash is
+// kept here; set STAFF_PASSWORD in Vercel to change it without a code change.
+const STAFF_SALT = 'ed58d56a95b3b80c257f0c883a3fedf3';
+const STAFF_HASH = 'a4430ebff18b407a20c9d6791021b6a76db6395e73d1e21f0c10faecd09e1d6a';
+export function staffPasswordOk(given) {
+  const v = String(given || '').slice(0, 64);
+  const want = process.env.STAFF_PASSWORD ? crypto.scryptSync(process.env.STAFF_PASSWORD, STAFF_SALT, 32) : Buffer.from(STAFF_HASH, 'hex');
+  return crypto.timingSafeEqual(crypto.scryptSync(v, STAFF_SALT, 32), want);
+}
 
 export async function contentRev() {
   const { data, error } = await db().rpc('content_rev');

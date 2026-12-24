@@ -8,7 +8,7 @@
 import { flashLight, showLook } from '../lib/lights.js';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { EdtBadge } from '../lib/EdtBadge.jsx';
-import { PinPad } from './tablet/Staff.jsx';
+import { PasswordPad } from './tablet/Staff.jsx';
 import { supabase } from '../lib/supabaseClient.js';
 import {
   loadIdentity, saveIdentity, clearIdentity, newSecret, deviceApi, cacheBundle, cachedBundle,
@@ -211,7 +211,7 @@ export default function DeviceApp() {
   const setBusy = useCallback((b) => { busyRef.current = b; }, []);
   const api = useCallback((action, extra) => deviceApi(action, loadIdentity(), extra), []);
   const openStaff = useCallback(() => setStaff('pin'), []);
-  // The app's MENU / remote key asks for the staff PIN here (kiosk can't be left without it).
+  // The app's MENU / remote key asks for the staff password here (kiosk can't be left without it).
   useEffect(() => { window.__edtOpenStaff = openStaff; return () => { delete window.__edtOpenStaff; }; }, [openStaff]);
 
   // Hidden staff corner: hold the top-right corner for 3 s.
@@ -251,7 +251,7 @@ export default function DeviceApp() {
       {staff && !isTablet && (
         <div className="absolute inset-0 z-50 overflow-auto" style={{ background: C.star }}>
           {staff === 'pin'
-            ? <PinPad api={api} onOk={() => setStaff('menu')} onCancel={() => setStaff(null)} />
+            ? <PasswordPad api={api} onOk={() => setStaff('menu')} onCancel={() => setStaff(null)} />
             : <StaffMenu bundle={bundle} onClose={() => setStaff(null)} onRefresh={fetchBundle} />}
         </div>
       )}

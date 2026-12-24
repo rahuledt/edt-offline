@@ -32,7 +32,7 @@ One Android app (**EDT Offline**) for every store TV and tablet, managed from **
 4. **Devices:** install `EDT-Offline.apk` (GitHub → Releases → `tv-app`) on each TV and tablet → it shows a code → dashboard → Devices → **Add device** → code, TV or tablet, name, store. For a tablet, pick its linked TV.
 
 ### Staff on site
-- Tablet: hold the **top-right corner 3 s** → PIN (`VITE_REMOTE_PIN`, default 2580) → reload, reset & re-pair, **App settings** (kiosk lock, auto-start).
+- Tablet: hold the **top-right corner 3 s** → staff password → reload, reset & re-pair, **App settings** (kiosk lock, auto-start).
 - TV remote: **MENU** (or hold OK 2 s) → kiosk lock, auto-start, reload.
 - Dashboard → a device → **Identify** flashes its name on screen.
 
@@ -82,7 +82,7 @@ The downloaded high-res PNG is built on a separate 300 DPI canvas so quality hol
 
 ## Store app v2 (redesign)
 
-- **Tablet** (`/device`, role tablet): attract loop → home → Products · Watch · SUKI hair test · Anime portrait. Hold the top-right corner 3 s → staff PIN (`STAFF_PIN`, default 2580) → switch loops, feature a product, control the TV, update the app.
+- **Tablet** (`/device`, role tablet): attract loop → home → Products · Watch · SUKI hair test · Anime portrait. Hold the top-right corner 3 s → staff password → switch loops, feature a product, control the TV, update the app.
 - **TV** (`/device`, role tv): plays its loop (default + time-of-day schedule + standby hours). Takeovers: portrait > hair routine > product / customer video.
 - **Phone**: `/booth` (anime portrait from the TV's QR), `/routine?t=…` (SUKI routine from the tablet's QR).
 - **Dashboard** (`/`): Overview, Stores & screens, Video library (Instagram / website / uploads / links), Loops (curated or assorted), Products, Hair tests (leads export), Portraits.
@@ -95,7 +95,7 @@ Optional environment variables (Vercel → edt-offline):
 | `INSTAGRAM_USER_ID` | Optional — only for the older Facebook Login setup |
 | `SHOPIFY_ADMIN_TOKEN` + `SHOPIFY_ADMIN_DOMAIN` | Also list videos in Shopify Files (UGC), not only product-page videos |
 | `LEADS_WEBHOOK_URL` | Forward consented hair-test leads (e.g. the Google Apps Script the website quiz uses) |
-| `STAFF_PIN` | PIN for the tablet staff panel |
+| `STAFF_PASSWORD` | Optional: changes the staff password (capitals only) without a code change |
 | `HAIR_MODEL` | Gemini model that reads the scope close-ups (default `gemini-3.5-flash`) |
 
 Hair-test close-ups go to the private `hairtests` bucket and are deleted after 24 hours. Readings are levels (light / medium / full, 0–3), never medical claims.
@@ -115,7 +115,7 @@ adb install EDT-Offline.apk            # or install from /app.apk
 adb shell dpm set-device-owner in.edt.tv/.AdminReceiver
 ```
 
-Then the app locks itself in: no status bar, Home and Recents do nothing, no lock screen, the screen stays on while charging, and app updates install silently. Leaving needs the staff PIN (staff panel → App settings → turn off Kiosk lock, or Release device before uninstalling). Without device owner the app falls back to Android screen pinning.
+Then the app locks itself in: no status bar, Home and Recents do nothing, no lock screen, the screen stays on while charging, and app updates install silently. Leaving needs the staff password (staff panel → App settings → turn off Kiosk lock, or Release device before uninstalling). Without device owner the app falls back to Android screen pinning.
 
 ## Team attendance
 

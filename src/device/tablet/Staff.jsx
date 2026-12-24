@@ -1,8 +1,8 @@
-// Tablet · staff panel (T15). Opened by holding the logo for 3 s → PIN.
+// Tablet · staff panel (T15). Opened by holding the logo for 3 s → password.
 // Switch the tablet's attract loop and the TV's loop, feature a product,
 // control the TV, update the app.
 import React, { useEffect, useMemo, useState } from 'react';
-import { Delete, Lock, Pause, Play, SkipBack, SkipForward, Shuffle, Film, Check, Download } from 'lucide-react';
+import { Delete, Eye, EyeOff, Lock, Pause, Play, SkipBack, SkipForward, Shuffle, Film, Check, Download } from 'lucide-react';
 import { C, MONO, SANS, Eyebrow, Data, Display, Text, Btn, Chip, Toggle } from '../../ui/kit.jsx';
 import { withTabletDefaults, featureActive } from '../../lib/displayDefaults.js';
 import { clearIdentity } from '../../lib/deviceApi.js';
@@ -11,37 +11,58 @@ import { useAppUpdate } from '../appUpdate.js';
 
 export default function StaffPanel({ bundle, api, onClose, refresh, say }) {
   const [pin, setPin] = useState(null);
-  if (!pin) return <PinPad api={api} onOk={setPin} onCancel={onClose} />;
+  if (!pin) return <PasswordPad api={api} onOk={setPin} onCancel={onClose} />;
   return <Panel bundle={bundle} api={api} pin={pin} onClose={onClose} refresh={refresh} say={say} />;
 }
 
-export function PinPad({ api, onOk, onCancel }) {
+// Staff password, typed on our own keyboard: it works inside the kiosk lock, with a TV
+// remote too, and never depends on the tablet's keyboard app. Letters are always capitals.
+const KEYS = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM', '@#_-.&!'];
+export function PasswordPad({ api, onOk, onCancel }) {
   const [v, setV] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (v.length < 4) return;
+  const [show, setShow] = useState(false);
+  const V = usePortrait(); // upright: keys under the box
+  const add = (k) => { setErr(''); setV((x) => (x + k).slice(0, 32)); };
+  const del = () => { setErr(''); setV((x) => x.slice(0, -1)); };
+  const send = () => {
+    if (!v || busy) return;
     setBusy(true);
-    api('staff', { pin: v, op: 'verify' }).then(() => onOk(v)).catch((e) => { setErr(e.status === 403 ? 'Wrong PIN' : e.message); setV(''); }).finally(() => setBusy(false));
-  }, [v, api, onOk]);
-  const V = usePortrait(); // upright: keys under the name
-  const key = (k) => { setErr(''); setV((x) => (k === 'del' ? x.slice(0, -1) : (x + k).slice(0, 4))); };
+    api('staff', { pin: v, op: 'verify' }).then(() => onOk(v)).catch((e) => { setErr(e.status === 403 ? 'Wrong password' : e.message); setV(''); setBusy(false); });
+  };
+  // A plugged-in keyboard works as well.
+  useEffect(() => {
+    const on = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Backspace') { e.preventDefault(); del(); } else if (/^[!-~]$/.test(e.key)) add(e.key.toUpperCase());
+    };
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, []);
+  const k = { ...SANS, flex: '1 1 0', minWidth: 0, height: V ? 68 : 60, padding: 0, background: '#1E1E1C', border: 0, color: C.wh, fontSize: 24, fontWeight: 300, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' };
   return (
-    <div className="edt-fade" style={{ position: 'absolute', inset: 0, zIndex: 50, background: C.ch, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: V ? 'column' : 'row', gap: V ? 48 : 96 }}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16, width: V ? 368 : 340 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Lock size={18} color={C.lime} /><Eyebrow color={C.lime}>Staff only</Eyebrow></div>
-        <Display size={48} color={C.wh}>Enter PIN.</Display>
-        <div style={{ display: 'flex', gap: 14, margin: '10px 0' }}>{[0, 1, 2, 3].map((i) => <span key={i} style={{ width: 18, height: 18, borderRadius: '50%', background: i < v.length ? C.wh : 'transparent', border: `1.5px solid ${C.dune}` }} />)}</div>
-        <Data color={err ? C.or : C.muteD} size={12}>{busy ? 'Checking…' : err || 'Ask your store manager for the PIN'}</Data>
-        <Btn kind="ondark" h={44} style={{ width: 140 }} onClick={onCancel}>Cancel</Btn>
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: V ? 'repeat(3, 116px)' : 'repeat(3, 96px)', gap: 10 }}>
-        {['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'].map((k) => (k === '' ? <span key="x" /> : (
-          <button key={k} type="button" onClick={() => key(k)} className="edt-press" aria-label={k === 'del' ? 'Delete' : k}
-            style={{ ...SANS, height: 96, background: '#1E1E1C', border: 0, color: C.wh, fontSize: 36, fontWeight: 300, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            {k === 'del' ? <Delete size={26} color={C.wh} /> : k}
-          </button>
-        )))}
+    <div className="edt-fade" style={{ position: 'absolute', inset: 0, zIndex: 50, background: C.ch, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{ width: V ? 'calc(100% - 48px)' : 'min(760px, calc(100% - 64px))', display: 'flex', flexDirection: 'column', gap: V ? 24 : 14 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Lock size={18} color={C.lime} /><Eyebrow color={C.lime}>Staff only</Eyebrow></div>
+          <Btn kind="ondark" h={44} onClick={onCancel}>Cancel</Btn>
+        </div>
+        <Display size={V ? 48 : 40} color={C.wh}>Enter password.</Display>
+        <div style={{ display: 'flex', alignItems: 'center', height: 68, background: '#1E1E1C', border: `2px solid ${err ? C.or : C.lime}`, paddingLeft: 18 }}>
+          <span aria-label="Password" style={{ ...SANS, flex: 1, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap', fontSize: 28, letterSpacing: '0.08em', color: C.wh }}>{show ? v : '•'.repeat(v.length)}</span>
+          <button type="button" aria-label={show ? 'Hide password' : 'Show password'} onClick={() => setShow((x) => !x)} style={{ width: 64, height: 64, background: 'transparent', border: 0, color: C.dune, display: 'grid', placeItems: 'center', cursor: 'pointer' }}>{show ? <EyeOff size={22} /> : <Eye size={22} />}</button>
+        </div>
+        <Text size={15} color={err ? C.or : C.dune} lh={1.3} style={{ minHeight: 20 }}>{busy ? 'Checking…' : err || 'Ask your store manager for the password'}</Text>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {KEYS.map((row, i) => (
+            <div key={row} style={{ display: 'flex', gap: 8, padding: i === 2 ? '0 4%' : 0 }}>
+              {[...row].map((c) => <button key={c} type="button" className="edt-press" onClick={() => add(c)} style={k}>{c}</button>)}
+              {i === 3 && <button type="button" className="edt-press" aria-label="Delete" onClick={del} style={{ ...k, flex: '1.6 1 0' }}><Delete size={24} /></button>}
+              {i === 4 && <button type="button" className="edt-press" onClick={send} disabled={!v || busy} style={{ ...k, ...MONO, flex: '3 1 0', background: C.lime, color: C.ch, fontSize: 15, fontWeight: 600, textTransform: 'uppercase', opacity: !v || busy ? 0.45 : 1 }}>Unlock</button>}
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
