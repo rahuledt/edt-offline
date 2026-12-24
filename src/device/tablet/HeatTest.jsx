@@ -14,6 +14,7 @@ const { W, H } = THERMAL_SIZE;
 const WHO = { reg: { name: 'Regular dryer', color: C.or }, suki: { name: 'SUKI', color: C.lime } };
 
 // While °C isn't decoded for a frame type, one sample of it is sent per app start.
+const samples = [];
 const sampled = new Set();
 
 // What one recording looked like, leaving out the first two seconds while the hair warms up.
@@ -105,7 +106,9 @@ export default function HeatTest({ go, products, openProduct, setBusyFlow, api }
     window.__edtScopeRaw = (b64, w) => {
       const d = decodeThermal(b64ToBytes(b64), w);
       frames.current += 1;
-      if (!d.celsius && frames.current === 40 && !sampled.has(b64.length)) { sampled.add(b64.length); api?.('debugBlob', { b64, name: `thermal-${w}-${d.debug.rows || 0}` }).catch(() => {}); }
+      // A few raw frames for checking the readings against the camera's own (heat only, no photo of anyone).
+      if (d.raw16 && samples.length < 8 && Date.now() - (samples[samples.length - 1] || 0) > 6000) { samples.push(Date.now()); api?.('debugBlob', { b64, name: `heat16-${samples.length}` }).catch(() => {}); }
+      else if (!d.celsius && !d.raw16 && frames.current === 40 && !sampled.has(b64.length)) { sampled.add(b64.length); api?.('debugBlob', { b64, name: `thermal-${w}-${d.debug.rows || 0}` }).catch(() => {}); }
       if (frames.current === 1 || frames.current % 40 === 0) { window.__edtHeatDebug = { ...d.debug, celsius: d.celsius, frames: frames.current }; if (frames.current === 1) window.__edtBeat?.(); }
       if (!d.values) return;
       const r = paintThermal(small.current.getContext('2d'), d.values, d.celsius);
@@ -117,6 +120,8 @@ export default function HeatTest({ go, products, openProduct, setBusyFlow, api }
       unitC.current = d.celsius;
       setNow({ hot: { ...r.hot, v: mid }, celsius: d.celsius });
     };
+    // Newer app: only the useful part of each frame, about 12 a second.
+    native.scopeRate?.(80, 292 * 512);
     native.scopeStream(true);
     return () => { native.scopeStream(false); window.__edtScopeRaw = null; };
   }, [step, native]);

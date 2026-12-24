@@ -39,6 +39,41 @@ function rangeUnderPicture(bytes) {
   return lo > -40 && hi < 500 && hi > lo ? { lo, hi } : null;
 }
 
+// The 256×344 mode comes in two layouts, depending on how the camera was last set:
+//  a) 192 rows of 16-bit readings, one per point, then a header row;
+//  b) a colour picture (196 rows), then a plain heat picture: brightness on every
+//     second byte, colour on the others.
+// In (a) neighbouring points are nearly equal; read as 16-bit, (b) jumps wildly.
+const PIC = H * W * 2;
+const PLAIN = 196 * W * 2; // where the plain heat picture starts in (b)
+const u16at = (b, o) => b[o] | (b[o + 1] << 8);
+export function is16bit(bytes) {
+  let near = 0; let all = 0;
+  for (let y = 8; y < H; y += 8) for (let x = 8; x < W - 8; x += 5) {
+    const o = (y * W + x) * 2; all += 1;
+    if (Math.abs(u16at(bytes, o) - u16at(bytes, o + 2)) < 160) near += 1;
+  }
+  return near / all > 0.8;
+}
+const codeToC = (v) => v / 64 - 50; // HIKMICRO's 16-bit temperature code
+
+function decode344(bytes, debug) {
+  const values = new Float32Array(W * H);
+  if (is16bit(bytes)) {
+    let lo = 1e9; let hi = 0; let sum = 0;
+    for (let i = 0; i < W * H; i += 1) { const v = u16at(bytes, i * 2); values[i] = v; sum += v; if (v < lo) lo = v; if (v > hi) hi = v; }
+    const mean = sum / (W * H);
+    const d = { ...debug, mode: 'code16', cMin: lo, cMax: hi, cMean: Math.round(mean), cMid: u16at(bytes, (96 * W + 128) * 2), meta: hex(bytes, PIC, 64), meta2: hex(bytes, PIC + W * 2, 32) };
+    const celsius = codeToC(mean) > -10 && codeToC(mean) < 120 && codeToC(lo) > -45 && codeToC(hi) < 500;
+    if (celsius) for (let i = 0; i < W * H; i += 1) values[i] = codeToC(values[i]);
+    return { values, celsius, raw16: true, debug: d };
+  }
+  if (bytes.length < PLAIN + W * H) return null;
+  let lo = 255; let hi = 0;
+  for (let i = 0; i < W * H; i += 1) { const x = i % W; const row = PLAIN + (i - x); const y = x % 2 && x < W - 1 ? (bytes[row + x - 1] + bytes[row + x + 1]) / 2 : bytes[row + x - (x % 2)]; values[i] = y; if (y < lo) lo = y; if (y > hi) hi = y; }
+  return { values, celsius: false, debug: { ...debug, mode: 'plain8', yMin: lo, yMax: hi } };
+}
+
 export function decodeThermal(bytes, w = W) {
   const n = bytes.length;
   if (n === MINI2.n) {
@@ -51,6 +86,7 @@ export function decodeThermal(bytes, w = W) {
   const rows = Math.floor(n / (width * 2));
   const debug = { n, w: width, rows, head: hex(bytes, 0, 16) };
   if (width !== W || rows < H) return { values: null, celsius: false, debug: { ...debug, why: 'unexpected frame size' } };
+  if (rows > H && rows < H * 2) { const r = decode344(bytes, debug); if (r) return r; }
   const values = new Float32Array(W * H);
   // Frames taller than the picture carry 16-bit temperatures in the last 192 rows (1/64 kelvin).
   if (rows >= H * 2) {
@@ -79,7 +115,13 @@ export function decodeThermal(bytes, w = W) {
 export function paintThermal(ctx, values, celsius) {
   let lo = 1e9; let hi = -1e9;
   for (let i = 0; i < values.length; i += 1) { const v = values[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
-  if (celsius) { lo = Math.min(lo, 22); hi = Math.max(hi, lo + 25); } // steady colours: room temperature stays dark
+  // Colours follow the scene, but a flat scene isn't stretched into noise, and the
+  // scale moves gently so the picture doesn't flicker.
+  const min = celsius ? 12 : (hi > 300 ? 400 : 60);
+  if (hi - lo < min) hi = lo + min;
+  const last = ctx.__scale;
+  if (last && last.celsius === celsius) { lo = last.lo + (lo - last.lo) * 0.35; hi = last.hi + (hi - last.hi) * 0.5; }
+  ctx.__scale = { lo, hi, celsius };
   const span = hi - lo || 1;
   const img = ctx.createImageData(W, H);
   const side = [{ v: -1e9, x: 0, y: 0 }, { v: -1e9, x: 0, y: 0 }];

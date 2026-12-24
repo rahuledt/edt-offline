@@ -403,13 +403,13 @@ final class UsbScope {
             // Thermal camera: the page decodes the bytes (picture + temperatures) itself.
             if (!streaming || encoding) return;
             long t = SystemClock.uptimeMillis();
-            if (t - lastSent < 230) return;
+            if (t - lastSent < rawGap) return;
             lastSent = t;
             encoding = true;
             final int fw = width, fh = height;
             encoder.execute(() -> {
                 try {
-                    String data = Base64.encodeToString(b, Base64.NO_WRAP);
+                    String data = Base64.encodeToString(b, 0, rawMax > 0 && b.length == 176128 ? Math.min(rawMax, b.length) : b.length, Base64.NO_WRAP);
                     if (streaming) main.post(() -> web.evaluateJavascript("window.__edtScopeRaw&&window.__edtScopeRaw('" + data + "'," + fw + "," + fh + ")", null));
                 } finally {
                     encoding = false;
@@ -510,6 +510,11 @@ final class UsbScope {
             return "{\"state\":\"error\"}";
         }
     }
+
+    // Thermal camera: how often a frame goes to the page, and how much of a 256x344 frame it needs.
+    private volatile int rawGap = 230;
+    private volatile int rawMax = 0;
+    void rate(int gapMs, int maxBytes) { rawGap = Math.max(40, gapMs); rawMax = maxBytes; }
 
     void stream(boolean on) { streaming = on; if (on) note("page asked for live view, frames so far " + frameCount); }
 
