@@ -254,11 +254,7 @@ export function ProductVideos({ product: p, library, tv, go, openProduct, playOn
     return (
       <div style={{ position: 'absolute', inset: 0, background: C.ch }}>
         <TopBar dark tv={tv} left={<Back dark label={shortName(p)} onClick={() => go('product', { product: p })} />} />
-        <div style={{ position: 'absolute', left: 0, right: 0, top: 88, bottom: 0, display: 'flex', flexDirection: 'column', gap: 16, paddingBottom: 24 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, padding: '0 32px' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8 }}><Tag cat={p.category}>{shortName(p).split(' ')[0]}</Tag><Display size={34} color={C.wh}>{vids.length === 1 ? 'One real kitchen.' : `${vids.length} real videos.`}</Display></div>
-            {tv && v && <Btn kind="white" h={48} icon={<Monitor size={16} />} onClick={() => playOnTv(v)}>Play on TV</Btn>}
-          </div>
+        <div style={{ position: 'absolute', left: 0, right: 0, top: 80, bottom: 0, display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: 16 }}>
           <div style={{ flex: 1, minHeight: 0, display: 'flex', justifyContent: 'center', padding: '0 32px', position: 'relative' }}>
             {v ? <Player video={v} fit="contain" onEnded={() => setCur((c) => (c + 1) % vids.length)} style={{ position: 'relative', height: '100%', aspectRatio: '9 / 16', maxWidth: '100%', overflow: 'hidden' }} /> : null}
             {vids.length > 1 && <>
@@ -267,20 +263,20 @@ export function ProductVideos({ product: p, library, tv, go, openProduct, playOn
             </>}
           </div>
           {vids.length > 1 && (
-            <div className="edt-scroll" style={{ display: 'flex', gap: 10, overflowX: 'auto', overflowY: 'hidden', padding: '2px 32px', flex: 'none' }}>
+            <div className="edt-scroll" style={{ display: 'flex', gap: 6, overflowX: 'auto', overflowY: 'hidden', padding: '0 32px', flex: 'none', justifyContent: vids.length <= 10 ? 'center' : 'flex-start' }}>
               {vids.map((x, k) => (
                 <button key={x.id} ref={(el) => { rail.current[k] = el; }} type="button" onClick={() => setCur(k)} className="edt-press" aria-label={`Video ${k + 1}`}
-                  style={{ position: 'relative', flex: 'none', width: 104, aspectRatio: '9/16', padding: 0, border: 0, cursor: 'pointer', opacity: k === cur ? 1 : 0.7 }}>
+                  style={{ position: 'relative', flex: 'none', width: 60, aspectRatio: '9/16', padding: 0, border: 0, cursor: 'pointer', opacity: k === cur ? 1 : 0.7 }}>
                   <Thumb video={x} style={{ position: 'absolute', inset: 0 }} />
-                  {k === cur && <span style={{ position: 'absolute', inset: 0, border: `3px solid ${C.or}`, zIndex: 1, pointerEvents: 'none' }} />}
-                  <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 6, display: 'flex', justifyContent: 'flex-end', background: 'linear-gradient(to top, rgba(0,0,0,.6), transparent)' }}><Data color={C.wh} size={10}>{fmtDuration(x.duration)}</Data></div>
-                </button>
+                  {k === cur && <span style={{ position: 'absolute', inset: 0, border: `2px solid ${C.or}`, zIndex: 1, pointerEvents: 'none' }} />}
+                  </button>
               ))}
             </div>
           )}
-          <div style={{ display: 'flex', gap: 12, alignItems: 'center', borderTop: `1px solid ${C.lineD}`, padding: '16px 32px 0', flex: 'none' }}>
-            <Img src={sized(p.image, 160)} fit="contain" style={{ width: 56, height: 56, background: C.wh }} />
-            <div style={{ flex: 1 }}><Text size={16} weight={500} color={C.wh} lh={1.2}>{shortName(p)}</Text><Data color={C.dune} size={11}>{formatPrice(p.price)}</Data></div>
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '0 32px', flex: 'none' }}>
+            <Img src={sized(p.image, 120)} fit="contain" style={{ width: 44, height: 44, background: C.wh }} />
+            <div style={{ flex: 1, minWidth: 0 }}><Text size={15} weight={500} color={C.wh} lh={1.2}>{shortName(p)}</Text><Data color={C.dune} size={10}>{`${formatPrice(p.price)} · ${vids.length === 1 ? '1 video' : `${cur + 1} of ${vids.length} videos`}`}</Data></div>
+            {tv && v && <Btn kind="ondark" h={44} icon={<Monitor size={15} />} onClick={() => playOnTv(v)}>Play on TV</Btn>}
             <Btn kind="ondark" h={44} onClick={() => openProduct(p)}>View product</Btn>
           </div>
         </div>
