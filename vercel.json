@@ -95,5 +95,11 @@
       "destination": "/promoter",
       "permanent": true
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron",
+      "schedule": "*/10 * * * *"
+    }
   ]
 }

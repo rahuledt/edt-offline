@@ -99,7 +99,7 @@ export function Segmented({ value, options, onChange }) {
   return (
     <div style={{ display: 'inline-flex', alignSelf: 'flex-start', border: `1px solid ${C.ch}`, maxWidth: '100%', overflowX: 'auto' }}>
       {options.map(([v, l]) => (
-        <button key={v} type="button" onClick={() => onChange(v)} style={{ ...MONO, padding: '10px 16px', fontSize: 12, fontWeight: 500, textTransform: 'uppercase', border: 0, cursor: 'pointer', background: value === v ? C.ch : C.wh, color: value === v ? C.wh : C.ch }}>{l}</button>
+        <button key={v} type="button" onClick={() => onChange(v)} style={{ ...MONO, flex: 'none', whiteSpace: 'nowrap', padding: '10px 16px', fontSize: 12, fontWeight: 500, textTransform: 'uppercase', border: 0, cursor: 'pointer', background: value === v ? C.ch : C.wh, color: value === v ? C.wh : C.ch }}>{l}</button>
       ))}
     </div>
   );

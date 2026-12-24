@@ -8,12 +8,14 @@
 import { flashLight, showLook } from '../lib/lights.js';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { EdtBadge } from '../lib/EdtBadge.jsx';
-import { PasswordPad } from './tablet/Staff.jsx';
+import { PasswordPad, OfflinePanel } from './tablet/Staff.jsx';
 import { supabase } from '../lib/supabaseClient.js';
 import {
   loadIdentity, saveIdentity, clearIdentity, newSecret, deviceApi, cacheBundle, cachedBundle,
 } from '../lib/deviceApi.js';
-import { useOtaUpdates, BUILD_ID } from '../lib/ota.js';
+import { BUILD_ID } from '../lib/ota.js';
+import { useRelease, releaseInfo, sw } from './release.js';
+import { Recover, sendReports } from './recover.jsx';
 const requestWakeLock = async () => {
   try { if ('wakeLock' in navigator) return await navigator.wakeLock.request('screen'); } catch { /* not supported */ }
   return null;
@@ -45,12 +47,19 @@ function scopeInfo() {
   try { return { ...owner, ...(window.EDTApp?.scopeDebug ? { scope: JSON.parse(window.EDTApp.scopeDebug()), ...(window.__edtHeatDebug ? { heat: window.__edtHeatDebug } : {}) } : {}) }; } catch { return owner; }
 }
 
-export default function DeviceApp() {
+export default function DeviceApp() { return <Recover><Device /></Recover>; }
+
+function Device() {
   const [identity, setIdentity] = useState(loadIdentity);
   const [bundle, setBundle] = useState(cachedBundle);
   const [netError, setNetError] = useState('');
   const [identify, setIdentify] = useState(false);
   const [staff, setStaff] = useState(null); // null | 'pin' | 'menu'
+  const [target, setTarget] = useState(null); // the website version this screen should run
+  const [boom, setBoom] = useState(false);
+  if (boom) throw new Error('Crash test');
+  // Tells the start-up watchdog (index.html) that the app is running.
+  useEffect(() => { window.__edtUp = true; try { localStorage.removeItem('edt-boot'); } catch { /* fine */ } sendReports(); }, []);
   const bundleRef = useRef(bundle);
   bundleRef.current = bundle;
   const busRef = useRef(new EventTarget());
@@ -129,7 +138,8 @@ export default function DeviceApp() {
     let t = null;
     const on = (e) => {
       const c = e.detail || {};
-      if (c.type === 'reload') window.location.reload();
+      if (c.type === 'reload') { sw('reset', {}, 4000).catch(() => {}).then(() => window.location.reload()); }
+      if (c.type === 'crashTest') setBoom(true); // only from the ?debug=1 bus
       if (c.type === 'updateApp') installApp();
       if (c.type === 'scanLights') window.EDTApp?.bleScan?.();
       if (c.type === 'appSettings') window.EDTApp?.openSettings?.();
@@ -166,8 +176,10 @@ export default function DeviceApp() {
     if (!identity) return;
     const beat = async () => {
       try {
-        const r = await deviceApi('heartbeat', identity, { status: { ...statusRef.current, build: BUILD_ID, size: `${window.innerWidth}x${window.innerHeight}`, ...sleepInfo(), ...scopeInfo(), ...bleInfo() }, appVersion: appVersion() });
+        const r = await deviceApi('heartbeat', identity, { status: { ...statusRef.current, build: BUILD_ID, size: `${window.innerWidth}x${window.innerHeight}`, ...releaseInfo(), ...sleepInfo(), ...scopeInfo(), ...bleInfo() }, appVersion: appVersion() });
         setNetError('');
+        if (r.target) setTarget(r.target);
+        sendReports();
         if (r.rev && r.rev !== bundleRef.current?.rev) fetchBundle();
       } catch (e) {
         if (e.status === 404 || e.status === 403) { clearIdentity(); setBundle(null); setIdentity(null); }
@@ -190,7 +202,7 @@ export default function DeviceApp() {
   }, [identity, fetchBundle]);
 
   // ---------- over-the-air updates ----------
-  useOtaUpdates({ canReload: () => !busyRef.current && !staff });
+  useRelease({ target, canReload: () => !busyRef.current && !staff });
 
   // ---------- housekeeping ----------
   useEffect(() => {
@@ -207,7 +219,7 @@ export default function DeviceApp() {
     return () => { document.removeEventListener('visibilitychange', grab); try { lock?.release(); } catch {} };
   }, [dark]);
 
-  const reportStatus = useCallback((s) => { statusRef.current = s; }, []);
+  const reportStatus = useCallback((s) => { statusRef.current = s; window.__edtView = s?.view || ''; }, []);
   const setBusy = useCallback((b) => { busyRef.current = b; }, []);
   const api = useCallback((action, extra) => deviceApi(action, loadIdentity(), extra), []);
   const openStaff = useCallback(() => setStaff('pin'), []);
@@ -251,8 +263,9 @@ export default function DeviceApp() {
       {staff && !isTablet && (
         <div className="absolute inset-0 z-50 overflow-auto" style={{ background: C.star }}>
           {staff === 'pin'
-            ? <PasswordPad api={api} onOk={() => setStaff('menu')} onCancel={() => setStaff(null)} />
-            : <StaffMenu bundle={bundle} onClose={() => setStaff(null)} onRefresh={fetchBundle} />}
+            ? <PasswordPad api={api} onOk={() => setStaff('menu')} onOffline={() => setStaff('offline')} onCancel={() => setStaff(null)} />
+            : staff === 'offline' ? <OfflinePanel onClose={() => setStaff(null)} />
+              : <StaffMenu bundle={bundle} onClose={() => setStaff(null)} onRefresh={fetchBundle} />}
         </div>
       )}
     </div>

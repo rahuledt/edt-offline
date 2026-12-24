@@ -456,3 +456,23 @@ alter table public.devices add column if not exists lat double precision, add co
 -- Store chains (migration store_chains): a store is a location (area) of a chain, or standalone (chain null).
 -- stores.name is the full name shown everywhere: chain + area (or chain + city).
 alter table public.stores add column if not exists chain text, add column if not exists area text;
+
+-- ---------------------------------------------------------------------------
+-- Alerts, crash reports, releases (migration alerts_releases_errors)
+alter table public.stores add column if not exists open_at text not null default '11:00', add column if not exists close_at text not null default '22:00';
+-- test_first: this screen gets website updates before the others. alerts: tell staff when it goes offline.
+alter table public.devices add column if not exists test_first boolean not null default false, add column if not exists alerts boolean not null default true;
+create table if not exists public.device_errors (
+  id uuid primary key default gen_random_uuid(), device_id uuid references public.devices(id) on delete cascade,
+  kind text not null, message text not null default '', stack text, build text, view text, created_at timestamptz not null default now());
+create table if not exists public.device_alerts (
+  id uuid primary key default gen_random_uuid(), device_id uuid not null references public.devices(id) on delete cascade,
+  since timestamptz not null, notified_at timestamptz, resolved_at timestamptz, created_at timestamptz not null default now());
+create unique index if not exists device_alerts_open on public.device_alerts (device_id) where resolved_at is null;
+-- server only: browsers that get notifications, the notification keys and the release in use, finished scheduled jobs
+create table if not exists public.push_subs (
+  id uuid primary key default gen_random_uuid(), email text not null, endpoint text not null unique, keys jsonb not null,
+  offline boolean not null default true, summary boolean not null default true, created_at timestamptz not null default now());
+create table if not exists public.private_settings (key text primary key, value jsonb not null, updated_at timestamptz not null default now());
+create table if not exists public.job_runs (job text not null, key text not null, at timestamptz not null default now(), primary key (job, key));
+-- all with row level security on; staff can read device_errors and device_alerts, nothing else is open

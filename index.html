@@ -7,9 +7,27 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>EDT Offline</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // Store screens: if the app hasn't started after 45 s, start over — first plainly,
+      // then with the newest version from the internet. Never leaves a blank screen.
+      if (/^\/device\/?$/.test(location.pathname)) setTimeout(function again() {
+        if (window.__edtUp) return;
+        var n = 0; try { n = Number(localStorage.getItem('edt-boot') || 0) + 1; localStorage.setItem('edt-boot', n); } catch (e) {}
+        if (!navigator.onLine && n > 1) { setTimeout(again, 60000); return; }
+        try {
+          var r = JSON.parse(localStorage.getItem('edt-reports') || '[]');
+          if (n < 4) { r.push({ kind: 'boot', message: 'The app did not start within 45 seconds', at: Date.now() }); localStorage.setItem('edt-reports', JSON.stringify(r.slice(-10))); }
+        } catch (e) {}
+        var go = function () { location.reload(); };
+        if (n >= 2 && window.caches) caches.delete('edt-meta').then(go, go); else go();
+      }, 45000);
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

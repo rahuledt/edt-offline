@@ -2,7 +2,7 @@
 // targets, leave / week-off approvals, store transfers (kept out of the main
 // menu; open it from the bottom of the sidebar or /#team).
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Download, ArrowRight, MapPin, Check, X, Smartphone } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Download, ArrowRight, MapPin, Check, X, Smartphone, Target as TargetIcon } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient.js';
 import { C, Data, Text, Btn, Chip, Toggle, Dot } from '../ui/kit.jsx';
 import { PageHead, Field, Input, Select, Sheet, Notice, Empty, Segmented } from './dui.jsx';
@@ -243,8 +243,11 @@ function SalesView({ people, store, storeName }) {
   const maxQty = Math.max(1, ...perProduct.map((p) => p.qty));
   // This month's target per promoter: the month's own target, else their default.
   const [mTargets, setMTargets] = useState([]);
-  useEffect(() => { supabase.from('promoter_targets').select('*').eq('month', month).then((r) => setMTargets(r.data || [])); }, [month]);
+  const [setting, setSetting] = useState(false);
+  const loadTargets = () => supabase.from('promoter_targets').select('*').eq('month', month).then((r) => setMTargets(r.data || []));
+  useEffect(() => { loadTargets(); }, [month]); // eslint-disable-line react-hooks/exhaustive-deps
   const targetOf = (id) => { const t = mTargets.find((x) => x.promoter_id === id); const p = pById.get(id); return t ? { type: t.target_type, value: Number(t.target_value) } : p?.target_value ? { type: p.target_type, value: Number(p.target_value) } : null; };
+  const without = people.filter((p) => p.active && (store === 'all' || p.store_id === store) && !targetOf(p.id));
   const pct = (x) => { const t = targetOf(x.id); return t ? Math.round(((t.type === 'value' ? x.value : x.units) / t.value) * 100) : null; };
   const exportCsv = () => csvOut(`edt-promoter-sales-${month}.csv`, [['Date', 'Promoter', 'Store', 'Units', 'Value', 'People spoken to', 'Products', 'Competitor notes', 'Other notes'],
     ...list.map((r) => [r.day, pById.get(r.promoter_id)?.name || '', storeName(r.store_id), r.units, r.value, r.interactions, (r.sales || []).map((s) => `${s.title} x${s.qty}`).join('; '), r.competitor_notes, r.notes])]);
@@ -254,9 +257,12 @@ function SalesView({ people, store, storeName }) {
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
         <Input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} style={{ width: 180 }} />
         <Text size={14} color={C.clay} style={{ flex: 1 }}>{`${tot.units} units · ${formatPrice(tot.value) || '₹0'} · ${tot.interactions} people spoken to`}</Text>
+        <Btn kind="dark" h={40} icon={<TargetIcon size={15} />} onClick={() => setSetting(true)}>Set targets</Btn>
         <Btn kind="light" h={40} icon={<Download size={15} />} onClick={exportCsv} disabled={!list.length}>Sales CSV</Btn>
       </div>
       {err && <Notice tone="error">{err}</Notice>}
+      {setting && <TargetsSheet month={month} people={people.filter((p) => p.active)} storeName={storeName} onClose={() => setSetting(false)} onSaved={() => { setSetting(false); loadTargets(); }} />}
+      {rows && without.length > 0 && <Notice>{`No target this month for ${without.map((p) => p.name).join(', ')}. Press Set targets to add ${without.length === 1 ? 'one' : 'them'}.`}</Notice>}
       {!rows && !err && <Data>Loading…</Data>}
       {rows && (
         <>
@@ -308,6 +314,61 @@ function SalesView({ people, store, storeName }) {
         </>
       )}
     </div>
+  );
+}
+
+// Everyone's target for one month, in one place.
+function TargetsSheet({ month: first, people, storeName, onClose, onSaved }) {
+  const [month, setMonth] = useState(first);
+  const [rows, setRows] = useState(null); // { [promoterId]: { type, value } }
+  const [prev, setPrev] = useState([]);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const label = (m) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+  const before = (() => { const d = new Date(`${month}-15T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); })();
+  useEffect(() => {
+    let dead = false; setRows(null);
+    supabase.from('promoter_targets').select('*').in('month', [month, before]).then((r) => {
+      if (dead) return;
+      try {
+        const all = must(r); const at = (id) => all.find((t) => t.promoter_id === id && t.month === month);
+        setPrev(all.filter((t) => t.month === before));
+        setRows(Object.fromEntries(people.map((p) => { const t = at(p.id); return [p.id, { type: t?.target_type || p.target_type || 'units', value: t ? String(Number(t.target_value)) : '', had: Boolean(t) }]; })));
+      } catch (e) { setErr(e.message); }
+    });
+    return () => { dead = true; };
+  }, [month]); // eslint-disable-line react-hooks/exhaustive-deps
+  const set = (id, patch) => setRows((r) => ({ ...r, [id]: { ...r[id], ...patch } }));
+  const copy = () => setRows((r) => Object.fromEntries(Object.entries(r).map(([id, x]) => { const t = prev.find((y) => y.promoter_id === id); return [id, t && !x.value ? { ...x, type: t.target_type, value: String(Number(t.target_value)) } : x]; })));
+  const save = async () => {
+    setBusy(true); setErr('');
+    try {
+      const good = Object.entries(rows).filter(([, x]) => Number(x.value) > 0); const gone = Object.entries(rows).filter(([, x]) => x.had && !(Number(x.value) > 0)).map(([id]) => id);
+      if (good.length) must(await supabase.from('promoter_targets').upsert(good.map(([id, x]) => ({ promoter_id: id, month, target_type: x.type, target_value: Number(x.value), updated_at: new Date().toISOString() }))));
+      if (gone.length) must(await supabase.from('promoter_targets').delete().eq('month', month).in('promoter_id', gone));
+      onSaved();
+    } catch (e) { setErr(e.message); setBusy(false); }
+  };
+  return (
+    <Sheet title="Set targets" eyebrow="Team" onClose={onClose} width={640} footer={<Btn kind="dark" onClick={save} disabled={busy || !rows}>{busy ? 'Saving…' : `Save for ${label(month)}`}</Btn>}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+          <Field label="Month"><Input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} style={{ width: 190 }} /></Field>
+          {prev.length > 0 && <Btn kind="light" h={44} onClick={copy}>{`Fill in from ${label(before)}`}</Btn>}
+        </div>
+        {!rows && !err && <Data>Loading…</Data>}
+        {rows && people.map((p) => (
+          <div key={p.id} style={{ display: 'flex', gap: 12, alignItems: 'center', borderTop: `1px solid ${C.line}`, paddingTop: 14, flexWrap: 'wrap' }}>
+            <div style={{ flex: '1 1 160px' }}><Text size={16} weight={500} lh={1.2}>{p.name}</Text><Data size={11}>{storeName(p.store_id)}</Data></div>
+            <Input type="number" min="0" aria-label={`Target for ${p.name}`} value={rows[p.id].value} onChange={(e) => set(p.id, { value: e.target.value })} placeholder={p.target_value ? `Default ${Number(p.target_value)}` : rows[p.id].type === 'value' ? '₹' : 'Units'} style={{ width: 150 }} />
+            <Segmented value={rows[p.id].type} onChange={(v) => set(p.id, { type: v })} options={[['units', 'Units'], ['value', '₹']]} />
+          </div>
+        ))}
+        {rows && !people.length && <Text size={14} color={C.clay}>Add promoters first.</Text>}
+        <Text size={13} color={C.clay} lh={1.45}>Promoters see their progress on the tablet and on their phone straight away. Leave a box empty for no target.</Text>
+        {err && <Notice tone="error">{err}</Notice>}
+      </div>
+    </Sheet>
   );
 }
 

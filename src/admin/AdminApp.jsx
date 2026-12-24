@@ -4,7 +4,7 @@
 // (promoters use it as a remote).
 // ============================================================
 import React, { useCallback, useEffect, useState } from 'react';
-import { Home, Store, Film, Shuffle, Package, ScanSearch, Camera, LogOut, User, Palette, BarChart3, Tag as TagIcon, History as HistoryIcon } from 'lucide-react';
+import { Home, Store, Film, Shuffle, Package, ScanSearch, Camera, LogOut, User, Palette, BarChart3, Tag as TagIcon, Sunrise, History as HistoryIcon } from 'lucide-react';
 import { supabase, supabaseConfigured } from '../lib/supabaseClient.js';
 import { C, MONO, Wordmark, Eyebrow, Data, Display, Text, Btn, Img, KitStyle } from '../ui/kit.jsx';
 import { Field, Input, Notice } from './dui.jsx';
@@ -18,13 +18,14 @@ import HairTests from './HairTests.jsx';
 import Portraits from './Portraits.jsx';
 import Look from './Look.jsx';
 import Team from './Team.jsx';
+import Summary from './Summary.jsx';
 import Insights from './Insights.jsx';
 import Offers from './Offers.jsx';
 import History from './History.jsx';
 
 const HIDDEN = ['team']; // not in the menu: open from the bottom of the sidebar
 const NAV = [
-  ['overview', 'Overview', Home], ['insights', 'Insights', BarChart3], ['devices', 'Stores & screens', Store], ['library', 'Video library', Film],
+  ['overview', 'Overview', Home], ['summary', 'Daily summary', Sunrise], ['insights', 'Insights', BarChart3], ['devices', 'Stores & screens', Store], ['library', 'Video library', Film],
   ['loops', 'Loops', Shuffle], ['products', 'Products', Package], ['offers', 'Offers', TagIcon], ['look', 'Look & text', Palette], ['hair', 'Hair tests', ScanSearch], ['portraits', 'Portraits', Camera], ['history', 'Change history', HistoryIcon],
 ];
 
@@ -117,7 +118,7 @@ function Login() {
 
 const TABLES = {
   stores: () => supabase.from('stores').select('*').order('name'),
-  devices: () => supabase.from('devices').select('id, name, role, store_id, linked_tv_id, config, status, app_version, last_seen, claimed, booth_key, created_at, lat, lng, accuracy_m, located_at').eq('claimed', true).order('name'),
+  devices: () => supabase.from('devices').select('id, name, role, store_id, linked_tv_id, config, status, app_version, last_seen, claimed, booth_key, created_at, lat, lng, accuracy_m, located_at, test_first, alerts').eq('claimed', true).order('name'),
   media: () => supabase.from('media').select('*').order('created_at', { ascending: false }),
   products: () => supabase.from('products').select('*').order('sort').order('created_at'),
   loops: () => supabase.from('loops').select('*').order('created_at'),
@@ -197,6 +198,7 @@ function Dashboard({ email }) {
           <PageGuard key={tab}>
           <div className="edt-fade" style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
             {tab === 'overview' && <Overview {...props} />}
+            {tab === 'summary' && <Summary {...props} />}
             {tab === 'devices' && <Devices {...props} />}
             {tab === 'library' && <Library {...props} />}
             {tab === 'loops' && <Loops {...props} />}

@@ -8,6 +8,7 @@ import { PageHead, Field, Input, Select, Sheet, Status, Notice, Segmented, Empty
 import { adminApi, must, notifyDevices } from './api.js';
 import { uploadImage } from './images.js';
 import { storeNameOf, storeLine, chainsOf } from '../lib/stores.js';
+import Updates from './Updates.jsx';
 import SetupGuide from './SetupGuide.jsx';
 import { isLight, effectCount, defaultOrder } from '../lib/lights.js';
 
@@ -56,6 +57,7 @@ export default function Devices({ data, reload }) {
           Add each EDT store, then pair its TVs and tablets. Install the app from store.edtlife.com/app.apk — each screen shows a 6-letter code.
         </Empty>
       )}
+      {data.devices.length > 0 && <Updates data={data} reload={reload} />}
       {groups.map((g) => (
         <section key={g.chain || (g.none ? 'none' : 'alone')} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
           {(g.chain || (!g.none && groups.length > 1)) && (
@@ -113,6 +115,8 @@ function StoreSheet({ store, stores, onClose, reload }) {
   const [newChain, setNewChain] = useState('');
   const [area, setArea] = useState(store.area || '');
   const [city, setCity] = useState(store.city || '');
+  const [openAt, setOpenAt] = useState(store.open_at || '11:00');
+  const [closeAt, setCloseAt] = useState(store.close_at || '22:00');
   const [name, setName] = useState(store.chain ? '' : store.name || '');
   const [err, setErr] = useState('');
   const typed = newChain.trim();
@@ -123,7 +127,7 @@ function StoreSheet({ store, stores, onClose, reload }) {
   const save = async () => {
     setErr('');
     if (twin) { setErr(`There is already a store called ${twin.name}. Add the area or mall to tell them apart.`); return; }
-    const row = { name: full, chain: chain || null, area: chain ? area.trim() || null : null, city: city.trim() || null };
+    const row = { name: full, chain: chain || null, area: chain ? area.trim() || null : null, city: city.trim() || null, open_at: openAt || '11:00', close_at: closeAt || '22:00' };
     try {
       if (store.id) must(await supabase.from('stores').update(row).eq('id', store.id));
       else must(await supabase.from('stores').insert(row));
@@ -152,6 +156,11 @@ function StoreSheet({ store, stores, onClose, reload }) {
           </>
         ) : <Field label="Store name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="EDT Studio" /></Field>}
         <Field label="City"><Input value={city} onChange={(e) => setCity(e.target.value)} placeholder="Mumbai" /></Field>
+        <div style={{ display: 'flex', gap: 12 }}>
+          <Field label="Opens at" style={{ flex: 1 }}><Input type="time" value={openAt} onChange={(e) => setOpenAt(e.target.value)} /></Field>
+          <Field label="Closes at" style={{ flex: 1 }}><Input type="time" value={closeAt} onChange={(e) => setCloseAt(e.target.value)} /></Field>
+        </div>
+        <Text size={13} color={C.clay} lh={1.4}>You’re told about offline screens only between these times.</Text>
         {ok && kind === 'chain' && <Text size={14} color={C.clay}>{'Shown everywhere as '}<b style={{ fontWeight: 500, color: C.ch }}>{full}</b></Text>}
         {err && <Notice tone="error">{err}</Notice>}
       </div>
@@ -184,6 +193,26 @@ function AddDevice({ stores, onClose, onDone, onGuide }) {
         {err && <Notice tone="error">{err}</Notice>}
       </div>
     </Sheet>
+  );
+}
+
+// The tablet has no internet and staff need its settings: it shows a number, this gives the code.
+function OfflineUnlock({ d }) {
+  const [number, setNumber] = useState('');
+  const [code, setCode] = useState('');
+  const [err, setErr] = useState('');
+  const get = async () => { setErr(''); setCode(''); try { setCode((await adminApi('offlineCode', { deviceId: d.id, number })).code); } catch (e) { setErr(e.message); } };
+  return (
+    <Section title="Unlock without internet">
+      <Text size={14} color={C.clay} lh={1.45}>If the Wi-Fi is down, the password can’t be checked. On the tablet: hold the top-right corner, type the password, press Unlock, then “No internet? Unlock with a code”. Staff read you the number it shows.</Text>
+      <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+        <Field label="Number on the tablet" style={{ width: 200 }}><Input value={number} onChange={(e) => { setNumber(e.target.value.replace(/\D/g, '').slice(0, 6)); setCode(''); }} inputMode="numeric" placeholder="000000" style={{ ...MONO, fontSize: 20, letterSpacing: '0.12em' }} /></Field>
+        <Btn kind="dark" h={44} disabled={number.length !== 6} onClick={get}>Get the code</Btn>
+        {code && <div><Data size={10}>Tell them</Data><div style={{ ...MONO, fontSize: 32, lineHeight: 1.1, letterSpacing: '0.1em' }}>{`${code.slice(0, 3)} ${code.slice(3)}`}</div></div>}
+      </div>
+      {code && <Text size={13} color={C.clay}>Works once, only on this tablet. It’s noted in Change history.</Text>}
+      {err && <Notice tone="error">{err}</Notice>}
+    </Section>
   );
 }
 
@@ -354,6 +383,7 @@ function DeviceSheet({ device: d, data, reload, onClose, cmd }) {
   const [cfg, setCfg] = useState(isTv ? withTvDefaults(d.config) : withTabletDefaults(d.config));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [alerts, setAlerts] = useState(d.alerts !== false);
   const set = (patch) => setCfg((c) => ({ ...c, ...patch }));
   const tvs = data.devices.filter((x) => x.role === 'tv');
   const loops = data.loops;
@@ -362,7 +392,7 @@ function DeviceSheet({ device: d, data, reload, onClose, cmd }) {
   const save = async () => {
     setBusy(true); setErr('');
     try {
-      must(await supabase.from('devices').update({ name: name.trim() || d.name, store_id: storeId || null, linked_tv_id: isTv ? null : (linked || null), config: cfg }).eq('id', d.id));
+      must(await supabase.from('devices').update({ name: name.trim() || d.name, store_id: storeId || null, linked_tv_id: isTv ? null : (linked || null), config: cfg, alerts }).eq('id', d.id));
       await notifyDevices([d.id]); await reload(['devices']); onClose();
     } catch (e) { setErr(e.message); }
     setBusy(false);
@@ -382,6 +412,7 @@ function DeviceSheet({ device: d, data, reload, onClose, cmd }) {
     <Sheet title={d.name} eyebrow={`${isTv ? 'TV' : 'Tablet'} · ${data.stores.find((s) => s.id === d.store_id)?.name || 'No store'}`} onClose={onClose}
       footer={<><Btn kind="light" icon={<Trash2 size={14} />} onClick={remove}>Remove</Btn><Btn kind="dark" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Btn></>}>
       <Section title="Device">
+        <SwitchRow label="Tell me when this screen goes offline" sub="During the store’s opening hours" on={alerts} onChange={setAlerts} />
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <Field label="Name" style={{ flex: '1 1 220px' }}><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
           <Field label="Store" style={{ flex: '1 1 220px' }}><Select value={storeId} onChange={(e) => setStoreId(e.target.value)}><option value="">No store</option>{data.stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
@@ -462,6 +493,7 @@ function DeviceSheet({ device: d, data, reload, onClose, cmd }) {
             </>}
             <Text size={13} color={C.clay}>This tablet’s own wallpapers and headlines: Look &amp; text → pick this tablet.</Text>
           </Section>
+          <OfflineUnlock d={d} />
           <Section title="Screen on & off">
             <SwitchRow label="Turn the screen off outside store hours" sub="Every day, by the tablet’s own clock. Lights under the products go off too" on={cfg.sleep.on} onChange={(v) => set({ sleep: { ...cfg.sleep, on: v } })} />
             {cfg.sleep.on && <>

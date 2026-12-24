@@ -134,3 +134,10 @@ Hidden on purpose: on a store tablet long-press the **EDT logo** for 2 s → nam
 - **Tablet** (long-press the EDT logo 2 s — a bar shows it's opening → name → PIN): **Check in / out** (selfie, time and the tablet's location) or **My dashboard**. Checking out asks for the day's report: units sold per product, people spoken to, competitor notes. The dashboard shows the monthly target and progress, month-by-month and all-time sales, the month's attendance calendar, and leave / week-off requests with their status.
 - **Dashboard → Team**: Attendance (with a map link per check-in), Sales (promoters against target, by product, daily reports and competitor notes, CSV), Time off (approve / reject), Promoters (monthly target in units or ₹, store; moving a promoter to another store is saved in their store history).
 - Week off: one day per Monday–Sunday week. Leave: up to 30 days per request. Location needs app 1.0.12+ and the tablet's location switched on.
+
+## Updates, alerts and recovery
+
+- **Updates:** dashboard → Stores & screens → pick a *test screen*. New website versions then reach only that screen until someone presses **Send to all stores**; **Go back** returns every screen to the version before (kept on the screen, `public/sw.js`). With no test screen, all screens follow the newest. The server API is always the newest, so changes to `api/` must keep working with the version before.
+- **Alerts and summary:** `api/cron.js` runs every 10 minutes (Vercel cron): offline alerts during each store's hours, hourly clean-up (hair close-ups 24 h, portraits 30 days, selfies 60 days), summary at 09:30 IST. Notifications are browser push; staff switch them on per device on Overview.
+- **Recovery:** `src/device/recover.jsx` reloads a broken screen and reports it (`device_errors`); `index.html` restarts a screen whose app never started.
+- **No internet:** the staff password can't be checked, so the tablet shows a number and the dashboard gives the matching one-time code (tablet's page → Unlock without internet).

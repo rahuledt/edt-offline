@@ -8,8 +8,9 @@
 //   staff     → tablet staff panel (PIN)      (switch loop, feature a product, control the TV)
 import {
   db, handler, must, check, sha256, pairCode, randomKey, pinHash, loadDevice, loadCatalog, contentRev,
-  channelFor, broadcast, toDevice, storePortrait, APP_ORIGIN, HttpError, staffPasswordOk, loadOffers, goSig,
+  channelFor, broadcast, toDevice, storePortrait, APP_ORIGIN, HttpError, staffPasswordOk, loadOffers, goSig, pruneAttendancePhotos,
 } from './_lib/server.js';
+import { targetFor } from './_lib/release.js';
 import { authPromoter, me, report, leave, geo, placeTablet, moveTo, tabletLogin, tabletLoginPlace } from './_lib/promoter.js';
 import { sendProductLink, whatsappReady } from './_lib/whatsapp.js';
 import { resolveAppearance } from '../src/lib/appearance.js';
@@ -37,6 +38,7 @@ export default handler(async (req, body) => {
     case 'attend': return attend(device, body);
     case 'lead': return lead(req, device, body);
     case 'debugBlob': return debugBlob(device, body);
+    case 'crash': return crash(device, body);
     case 'me': return me(device, body);
     case 'report': return report(device, body);
     case 'leave': return leave(device, body);
@@ -113,7 +115,8 @@ async function heartbeat(req, d, { status, appVersion }) {
     app_version: appVersion ? String(appVersion).slice(0, 40) : d.app_version,
     user_agent: String(req.headers['user-agent'] || '').slice(0, 300),
   }).eq('id', d.id);
-  return { rev: `${d.config_rev}|${await contentRev()}`, claimed: d.claimed };
+  const [rev, target] = await Promise.all([contentRev(), targetFor(d)]);
+  return { rev: `${d.config_rev}|${rev}`, claimed: d.claimed, target };
 }
 
 async function linkedTvOf(d, { optional = false } = {}) {
@@ -175,7 +178,6 @@ async function staff(d, { pin, op, loopId, target, productId, hours, control }) 
 }
 
 // ---------- promoter attendance (hidden screen on the store tablet) ----------
-const PHOTO_KEEP_DAYS = Number(process.env.ATTENDANCE_PHOTO_DAYS || 60);
 const dayStart = () => { const d = new Date(Date.now() + 330 * 60000); d.setUTCHours(0, 0, 0, 0); return new Date(d.getTime() - 330 * 60000).toISOString(); }; // IST midnight
 
 async function attend(d, { promoterId, pin, imageBase64, mime, lat, lng, accuracy }) {
@@ -202,16 +204,6 @@ async function attend(d, { promoterId, pin, imageBase64, mime, lat, lng, accurac
   }
   pruneAttendancePhotos();
   return { ok: true, name: p.name, kind, at: row.created_at, late };
-}
-
-async function pruneAttendancePhotos() {
-  try {
-    const cutoff = new Date(Date.now() - PHOTO_KEEP_DAYS * 864e5).toISOString();
-    const { data } = await db().from('attendance').select('id, photo_path').lt('created_at', cutoff).not('photo_path', 'is', null).limit(100);
-    if (!data?.length) return;
-    await db().storage.from('attendance').remove(data.map((a) => a.photo_path));
-    await db().from('attendance').update({ photo_path: null }).in('id', data.map((a) => a.id));
-  } catch (e) { console.warn('pruneAttendancePhotos', e.message); }
 }
 
 // ---------- insights: anonymous taps (no names, no photos) ----------
@@ -277,6 +269,19 @@ async function lead(req, d, { productId, name, phone, offersOk }) {
 
 // Temporary helper for setting up new USB cameras: a tablet uploads one raw
 // frame so its format can be worked out. Small, claimed tablets only.
+// A store screen restarted itself or hit an error (see src/device/recover.jsx).
+async function crash(d, { reports }) {
+  const list = (Array.isArray(reports) ? reports : []).slice(0, 10); const s = (v, n) => String(v ?? '').slice(0, n);
+  const since = new Date(Date.now() - 864e5).toISOString();
+  const { count } = await db().from('device_errors').select('id', { count: 'exact', head: true }).eq('device_id', d.id).gte('created_at', since);
+  const rows = list.slice(0, Math.max(0, 40 - (count || 0))).map((r) => ({
+    device_id: d.id, kind: ['crash', 'error', 'boot'].includes(r?.kind) ? r.kind : 'error', message: s(r?.message, 500), stack: s(r?.stack, 2000), build: s(r?.build, 20), view: s(r?.view, 40),
+    created_at: Number(r?.at) > Date.now() - 7 * 864e5 && Number(r?.at) <= Date.now() ? new Date(Number(r.at)).toISOString() : new Date().toISOString(),
+  }));
+  if (rows.length) check(await db().from('device_errors').insert(rows), 'Report');
+  return { ok: true };
+}
+
 async function debugBlob(d, { b64, name }) {
   must(d.claimed && d.role === 'tablet', 403, 'Tablets only');
   must(typeof b64 === 'string' && b64.length < 900000, 400, 'Too big');

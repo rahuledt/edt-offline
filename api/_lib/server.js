@@ -250,6 +250,30 @@ export async function prunePortraits() {
   } catch (e) { console.warn('prunePortraits', e.message); }
 }
 
+// Hair close-ups are promised to be gone after 24 h: the hourly job (api/cron.js) deletes
+// those older than 23 h, a batch at a time.
+export async function pruneCloseUps() {
+  try {
+    const cutoff = new Date(Date.now() - 23 * 36e5).toISOString();
+    const { data } = await db().from('hair_tests').select('id, image_paths').eq('images_deleted', false).lt('created_at', cutoff).limit(50);
+    if (!data?.length) return;
+    const paths = data.flatMap((t) => t.image_paths || []);
+    if (paths.length) { const rm = await db().storage.from('hairtests').remove(paths); if (rm.error) throw new Error(rm.error.message); }
+    await db().from('hair_tests').update({ images_deleted: true, image_paths: [] }).in('id', data.map((t) => t.id));
+  } catch (e) { console.warn('pruneCloseUps', e.message); }
+}
+
+const PHOTO_KEEP_DAYS = Number(process.env.ATTENDANCE_PHOTO_DAYS || 60);
+export async function pruneAttendancePhotos() {
+  try {
+    const cutoff = new Date(Date.now() - PHOTO_KEEP_DAYS * 864e5).toISOString();
+    const { data } = await db().from('attendance').select('id, photo_path').lt('created_at', cutoff).not('photo_path', 'is', null).limit(100);
+    if (!data?.length) return;
+    await db().storage.from('attendance').remove(data.map((a) => a.photo_path));
+    await db().from('attendance').update({ photo_path: null }).in('id', data.map((a) => a.id));
+  } catch (e) { console.warn('pruneAttendancePhotos', e.message); }
+}
+
 // ---------- offers ----------
 // Offers for one store that have not ended (screens check start/end times themselves).
 export async function loadOffers(storeId) {

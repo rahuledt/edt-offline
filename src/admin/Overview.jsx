@@ -5,12 +5,16 @@ import { supabase } from '../lib/supabaseClient.js';
 import { C, Data, Text, Btn, Eyebrow } from '../ui/kit.jsx';
 import { PageHead, Stat, Status, isOnline, isAsleep, ago } from './dui.jsx';
 import { adminApi } from './api.js';
+import Alerts from './Alerts.jsx';
 
 const startOfDay = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.toISOString(); };
 
 export default function Overview({ data, go }) {
   const [counts, setCounts] = useState({ hair: '—', leads: '—', portraits: '—' });
   const [flash, setFlash] = useState('');
+  const [errors, setErrors] = useState([]); // screens that broke and restarted in the last day
+  useEffect(() => { supabase.from('device_errors').select('device_id, kind, message, build, created_at').in('kind', ['crash', 'boot']).gte('created_at', new Date(Date.now() - 864e5).toISOString()).order('created_at', { ascending: false }).limit(100).then((r) => setErrors(r.data || [])); }, []);
+  const broke = data.devices.map((d) => ({ d, list: errors.filter((e) => e.device_id === d.id) })).filter((x) => x.list.length);
   useEffect(() => {
     const since = startOfDay();
     Promise.all([
@@ -40,7 +44,7 @@ export default function Overview({ data, go }) {
   return (
     <>
       <PageHead eyebrow={`${new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })} · ${data.stores.length} store${data.stores.length === 1 ? '' : 's'}`} title={hello}
-        actions={<Btn kind="dark" h={44} onClick={() => go('devices')}>Add a screen</Btn>} />
+        actions={<Btn kind="dark" h={44} onClick={() => go('summary')}>Yesterday’s summary</Btn>} />
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
         <Stat k="Screens online" v={`${online.length} / ${data.devices.length}`} sub={offline.length ? `${offline[0].name} ${offline[0].status?.away ? 'app closed or screen off' : 'offline'} ${ago(offline[0].last_seen)}` : 'All good'} />
         <Stat k="Hair tests today" v={counts.hair} sub={`${counts.leads} left their number`} />
@@ -85,6 +89,13 @@ export default function Overview({ data, go }) {
               <Text size={14} lh={1.4}>{`${d.name} stopped reporting. Check it's on and connected to Wi-Fi.`}</Text>
             </div>
           ))}
+          {broke.map(({ d, list }) => (
+            <div key={d.id} style={{ padding: 16, border: `1px solid ${C.line}`, display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <Data color={C.ch} size={11}>{`${d.name} · restarted ${list.length === 1 ? 'once' : `${list.length} times`}`}</Data>
+              <Text size={14} lh={1.4}>{`It hit an error ${ago(list[0].created_at)} and started again by itself.`}</Text>
+              <Text size={12} color={C.clay} lh={1.4} style={{ overflowWrap: 'anywhere' }}>{list[0].message.slice(0, 160)}</Text>
+            </div>
+          ))}
           {untagged.length > 0 && (
             <div style={{ padding: 16, border: `1px solid ${C.line}`, display: 'flex', flexDirection: 'column', gap: 8 }}>
               <Data color={C.ch} size={11}>{`${untagged.length} untagged video${untagged.length > 1 ? 's' : ''}`}</Data>
@@ -92,7 +103,9 @@ export default function Overview({ data, go }) {
               <Btn kind="light" h={38} icon={<ArrowRight size={14} />} onClick={() => go('library')}>Review</Btn>
             </div>
           )}
-          {!offline.length && !untagged.length && <Text size={14} color={C.clay}>Nothing right now.</Text>}
+          {!offline.length && !untagged.length && !broke.length && <Text size={14} color={C.clay}>Nothing right now.</Text>}
+          <Eyebrow style={{ marginTop: 12 }}>Notifications</Eyebrow>
+          <Alerts />
         </div>
       </div>
     </>

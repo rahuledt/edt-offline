@@ -2,23 +2,28 @@
 // Switch the tablet's attract loop and the TV's loop, feature a product,
 // control the TV, update the app.
 import React, { useEffect, useMemo, useState } from 'react';
-import { Delete, Eye, EyeOff, Lock, Pause, Play, SkipBack, SkipForward, Shuffle, Film, Check, Download } from 'lucide-react';
+import { Delete, Eye, EyeOff, Wifi, WifiOff, Lock, Pause, Play, SkipBack, SkipForward, Shuffle, Film, Check, Download } from 'lucide-react';
 import { C, MONO, SANS, Eyebrow, Data, Display, Text, Btn, Chip, Toggle } from '../../ui/kit.jsx';
 import { withTabletDefaults, featureActive } from '../../lib/displayDefaults.js';
 import { clearIdentity } from '../../lib/deviceApi.js';
 import { usePortrait } from './chrome.jsx';
+import { challenge, tryCode } from '../offlineUnlock.js';
 import { useAppUpdate } from '../appUpdate.js';
 
 export default function StaffPanel({ bundle, api, onClose, refresh, say }) {
   const [pin, setPin] = useState(null);
-  if (!pin) return <PasswordPad api={api} onOk={setPin} onCancel={onClose} />;
+  const [offline, setOffline] = useState(false);
+  if (offline) return <OfflinePanel onClose={onClose} />;
+  if (!pin) return <PasswordPad api={api} onOk={setPin} onOffline={() => setOffline(true)} onCancel={onClose} />;
   return <Panel bundle={bundle} api={api} pin={pin} onClose={onClose} refresh={refresh} say={say} />;
 }
 
 // Staff password, typed on our own keyboard: it works inside the kiosk lock, with a TV
 // remote too, and never depends on the tablet's keyboard app. Letters are always capitals.
 const KEYS = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM', '@#_-.&!'];
-export function PasswordPad({ api, onOk, onCancel }) {
+export function PasswordPad({ api, onOk, onCancel, onOffline }) {
+  const [noNet, setNoNet] = useState(() => typeof navigator !== 'undefined' && navigator.onLine === false);
+  const [code, setCode] = useState(false);
   const [v, setV] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -29,7 +34,7 @@ export function PasswordPad({ api, onOk, onCancel }) {
   const send = () => {
     if (!v || busy) return;
     setBusy(true);
-    api('staff', { pin: v, op: 'verify' }).then(() => onOk(v)).catch((e) => { setErr(e.status === 403 ? 'Wrong password' : e.message); setV(''); setBusy(false); });
+    api('staff', { pin: v, op: 'verify' }).then(() => onOk(v)).catch((e) => { setErr(e.status === 403 ? 'Wrong password' : e.status ? e.message : 'No internet, so the password can’t be checked'); if (!e.status) setNoNet(true); setV(''); setBusy(false); });
   };
   // A plugged-in keyboard works as well.
   useEffect(() => {
@@ -40,6 +45,7 @@ export function PasswordPad({ api, onOk, onCancel }) {
     window.addEventListener('keydown', on);
     return () => window.removeEventListener('keydown', on);
   }, []);
+  if (code) return <CodePad onOk={onOffline} onCancel={() => setCode(false)} />;
   const k = { ...SANS, flex: '1 1 0', minWidth: 0, height: V ? 68 : 60, padding: 0, background: '#1E1E1C', border: 0, color: C.wh, fontSize: 24, fontWeight: 300, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' };
   return (
     <div className="edt-fade" style={{ position: 'absolute', inset: 0, zIndex: 50, background: C.ch, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -63,6 +69,62 @@ export function PasswordPad({ api, onOk, onCancel }) {
             </div>
           ))}
         </div>
+        {noNet && onOffline && <Btn kind="ondark" h={56} style={{ width: '100%' }} icon={<WifiOff size={18} />} onClick={() => setCode(true)}>No internet? Unlock with a code</Btn>}
+      </div>
+    </div>
+  );
+}
+
+// No internet: read the number out to whoever has the dashboard, type the code they give back.
+function CodePad({ onOk, onCancel }) {
+  const V = usePortrait();
+  const [s, setS] = useState(challenge);
+  const [v, setV] = useState('');
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    if (v.length < 6) return;
+    tryCode(v).then((r) => { if (r.ok) { onOk(); return; } setErr(r.message); setS(r.s); setV(''); }).catch((e) => { setErr(e.message); setV(''); });
+  }, [v]); // eslint-disable-line react-hooks/exhaustive-deps
+  const key = (k) => { setErr(''); setV((x) => (k === 'del' ? x.slice(0, -1) : (x + k).slice(0, 6))); };
+  const big = { ...SANS, fontSize: 52, fontWeight: 300, letterSpacing: '0.06em', lineHeight: 1.1, color: C.lime };
+  return (
+    <div className="edt-fade" style={{ position: 'absolute', inset: 0, zIndex: 50, background: C.ch, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: V ? 'column' : 'row', gap: V ? 32 : 72 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14, width: 368 }}>
+        <Eyebrow color={C.lime}>Unlock without internet</Eyebrow>
+        <Text size={17} color={C.wh} lh={1.4}>1. Call your manager and read out this number:</Text>
+        <div style={big}>{`${s.number.slice(0, 3)} ${s.number.slice(3)}`}</div>
+        <Text size={17} color={C.wh} lh={1.4}>2. Type the 6-digit code they give you:</Text>
+        <div style={{ display: 'flex', gap: 8 }}>{[0, 1, 2, 3, 4, 5].map((i) => <span key={i} style={{ ...SANS, flex: 1, height: 60, display: 'grid', placeItems: 'center', background: '#1E1E1C', border: `2px solid ${i === v.length ? C.lime : '#2E2E2B'}`, color: C.wh, fontSize: 28 }}>{v[i] || ''}</span>)}</div>
+        <Text size={14} color={err ? C.or : C.dune} lh={1.4} style={{ minHeight: 40 }}>{err || 'In the dashboard: Stores & screens → this tablet → Unlock without internet'}</Text>
+        <Btn kind="ondark" h={44} style={{ width: 160 }} onClick={onCancel}>Back</Btn>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: V ? 'repeat(3, 116px)' : 'repeat(3, 96px)', gap: 10 }}>
+        {['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'].map((k) => (k === '' ? <span key="x" /> : (
+          <button key={k} type="button" onClick={() => key(k)} className="edt-press" aria-label={k === 'del' ? 'Delete' : k}
+            style={{ ...SANS, height: V ? 88 : 88, background: '#1E1E1C', border: 0, color: C.wh, fontSize: 34, fontWeight: 300, cursor: 'pointer', display: 'grid', placeItems: 'center' }}>
+            {k === 'del' ? <Delete size={26} color={C.wh} /> : k}
+          </button>
+        )))}
+      </div>
+    </div>
+  );
+}
+
+// What staff can do without the server: fix the Wi-Fi, or leave the kiosk lock.
+export function OfflinePanel({ onClose }) {
+  const n = typeof window !== 'undefined' ? window.EDTApp : null;
+  const [note, setNote] = useState('');
+  return (
+    <div className="edt-fade" style={{ position: 'absolute', inset: 0, zIndex: 50, background: C.ch, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{ width: 'min(480px, calc(100% - 64px))', display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}><Lock size={18} color={C.lime} /><Data color={C.lime} size={12}>Staff · unlocked without internet</Data></div>
+        <Display size={44} color={C.wh}>Fix the Wi-Fi.</Display>
+        <Text size={16} color={C.dune} lh={1.45}>{n?.openWifi ? 'Open the Wi-Fi settings, connect, then come back to EDT Offline. The kiosk lock switches on again by itself.' : 'Open the app settings, turn off Kiosk lock and press Save. Then connect to Wi-Fi in the tablet’s own Settings and open EDT Offline again.'}</Text>
+        {n?.openWifi && <Btn kind="lime" h={64} icon={<Wifi size={20} />} onClick={() => n.openWifi()}>Wi-Fi settings</Btn>}
+        <Btn kind="ondark" h={56} onClick={() => { if (n?.openSettings) n.openSettings(); else setNote('These only open inside the EDT app'); }}>Kiosk &amp; app settings</Btn>
+        <Btn kind="ondark" h={56} onClick={() => window.location.reload()}>Reload</Btn>
+        <Btn kind="white" h={56} onClick={onClose}>Lock &amp; close</Btn>
+        {note && <Text size={14} color={C.or}>{note}</Text>}
       </div>
     </div>
   );

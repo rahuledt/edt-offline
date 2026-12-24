@@ -5,12 +5,10 @@
 // POST { action:'lead', id, secret, testId, name, phone, consent }               (store tablet)
 // GET  /api/hair?t=<test id>  → the routine for the visitor's phone (no photos, no contact details)
 import {
-  db, handler, must, check, loadDevice, broadcast, toDevice, randomKey, APP_ORIGIN, HttpError,
-} from './_lib/server.js';
+  db, handler, must, check, loadDevice, broadcast, toDevice, randomKey, APP_ORIGIN, HttpError, pruneCloseUps } from './_lib/server.js';
 import { recommend, summarise, ZONES } from '../src/lib/suki.js';
 
 const MODEL = process.env.HAIR_MODEL || 'gemini-3.5-flash';
-const KEEP_HOURS = 24;
 
 const PROMPT = `You are helping a hair-dryer brand suggest a drying routine. You are looking at close-up photos
 taken with a handheld trichoscope (about 50–200× magnification) of a store visitor's scalp and hair.
@@ -166,16 +164,4 @@ async function routineForPhone(req) {
     readings: { density: r.density, fine: r.fine, flaking: r.flaking, oil: r.oil },
     store: data.stores?.name || null, at: data.created_at,
   };
-}
-
-// Close-ups older than 24 h are deleted, a batch at a time.
-async function pruneCloseUps() {
-  try {
-    const cutoff = new Date(Date.now() - KEEP_HOURS * 36e5).toISOString();
-    const { data } = await db().from('hair_tests').select('id, image_paths').eq('images_deleted', false).lt('created_at', cutoff).limit(50);
-    if (!data?.length) return;
-    const paths = data.flatMap((t) => t.image_paths || []);
-    if (paths.length) await db().storage.from('hairtests').remove(paths);
-    await db().from('hair_tests').update({ images_deleted: true, image_paths: [] }).in('id', data.map((t) => t.id));
-  } catch (e) { console.warn('pruneCloseUps', e.message); }
 }

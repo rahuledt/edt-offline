@@ -8,6 +8,11 @@
 //   deleteDevice   { deviceId }                       → device forgets itself and shows a new code
 //   shopifySync    {}                                  → pull products from the Shopify store (+ ratings)
 //   syncReviews    {}                                  → ratings and featured reviews only
+import crypto from 'node:crypto';
+import { releaseState, setTester, settleRelease, releaseToAll, goBack } from './_lib/release.js';
+import { pushKeys, sendTo } from './_lib/push.js';
+import { daySummary } from './_lib/summary.js';
+import { istDay } from './_lib/promoter.js';
 import { mobileOf } from './_lib/promoter.js';
 import { db, handler, must, check, normalizeCode, broadcast, toDevice, randomKey, HttpError, staffEmail, pinHash, parseReviews } from './_lib/server.js';
 import { TV_DEFAULTS, TABLET_DEFAULTS } from '../src/lib/displayDefaults.js';
@@ -20,7 +25,7 @@ const COMMAND_WORDS = {
   next: 'Next', prev: 'Previous', pause: 'Pause', play: 'Play', updateApp: 'Update app', scanLights: 'Find lights', flashLight: 'Flash light',
   lightLook: 'Light colour', appSettings: 'Open app settings', releaseDevice: 'Release device', kioskOn: 'Kiosk lock on', kioskOff: 'Kiosk lock off',
 };
-const ACTION_WORDS = { claim: 'Added screen', rotateBoothKey: 'New phone-booth QR', deleteDevice: 'Removed screen', shopifySync: 'Synced from Shopify', syncReviews: 'Synced reviews', savePromoter: 'Saved promoter' };
+const ACTION_WORDS = { claim: 'Added screen', rotateBoothKey: 'New phone-booth QR', deleteDevice: 'Removed screen', shopifySync: 'Synced from Shopify', syncReviews: 'Synced reviews', savePromoter: 'Saved promoter', offlineCode: 'Made an offline unlock code', release: 'Released the update to all screens', goBack: 'Went back to the earlier version', setTester: 'Changed the test screen' };
 
 // Who did what: server actions are logged here; direct dashboard edits are
 // logged by the database itself (change_log triggers).
@@ -35,6 +40,7 @@ async function logAction(staff, body, result) {
     action = ACTION_WORDS[body.action];
     if (body.action === 'claim') { rowId = result?.device?.id || null; label = result?.device?.name || null; }
     if (body.action === 'shopifySync' || body.action === 'syncReviews') { table = 'products'; rowId = null; changes = result || null; }
+    if (body.action === 'release' || body.action === 'goBack') { rowId = null; label = result?.release?.note || result?.release?.build || null; }
     if (body.action === 'savePromoter') { table = 'promoters'; rowId = result?.id || body.id || null; label = body.name || null; }
   } else return;
   if (body._label) label = body._label;
@@ -108,6 +114,51 @@ async function run(req, body, staff) {
       must(dev, 404, 'Device not found');
       await broadcast([toDevice(dev, 'reset')]);
       check(await sb.from('devices').delete().eq('id', dev.id), 'Delete');
+      await settleRelease(); // the last test screen may be gone now
+      return { ok: true };
+    }
+
+    // ---------- updates: test screens first ----------
+    case 'releaseState': return releaseState();
+    case 'setTester': must(body.deviceId, 400, 'Which screen?'); return setTester(body.deviceId, body.on, staff);
+    case 'release': return releaseToAll(body.build, staff);
+    case 'goBack': return goBack(staff);
+
+    // ---------- unlock a tablet that has no internet ----------
+    // The tablet shows a number; this answers with its code. Both sides use the
+    // tablet's own key, so the code works on that tablet, for that number, once.
+    case 'offlineCode': {
+      const number = String(body.number || '').replace(/\D/g, '');
+      must(/^\d{6}$/.test(number), 400, 'Type the 6-digit number from the tablet');
+      const { data: dev } = await sb.from('devices').select('secret_hash').eq('id', body.deviceId).maybeSingle();
+      must(dev, 404, 'Device not found');
+      const h = crypto.createHmac('sha256', dev.secret_hash).update(`unlock:${number}`).digest();
+      return { code: String(h.readUInt32BE(0) % 1000000).padStart(6, '0') };
+    }
+
+    // ---------- notifications and the daily summary ----------
+    case 'summary': {
+      const day = /^\d{4}-\d{2}-\d{2}$/.test(body.day || '') ? body.day : istDay(Date.now() - 864e5);
+      return daySummary(day);
+    }
+    case 'pushState': {
+      const k = await pushKeys();
+      const { data } = body.endpoint ? await sb.from('push_subs').select('offline, summary').eq('endpoint', body.endpoint).eq('email', staff).maybeSingle() : { data: null };
+      return { publicKey: k.publicKey, sub: data || null };
+    }
+    case 'pushSave': {
+      const s = body.sub || {}; let host = '';
+      try { const u = new URL(s.endpoint); host = u.protocol === 'https:' ? u.hostname : ''; } catch { /* not a link */ }
+      // Only the browsers' own notification services.
+      must(/(^|\.)(googleapis\.com|mozilla\.com|push\.apple\.com|notify\.windows\.com)$/.test(host) && s.keys?.p256dh && s.keys?.auth, 400, 'This browser can’t get notifications');
+      check(await sb.from('push_subs').upsert({ email: staff, endpoint: s.endpoint, keys: { p256dh: String(s.keys.p256dh), auth: String(s.keys.auth) }, offline: body.offline !== false, summary: body.summary !== false }, { onConflict: 'endpoint' }), 'Notifications');
+      return { ok: true };
+    }
+    case 'pushOff': check(await sb.from('push_subs').delete().eq('endpoint', String(body.endpoint || '')).eq('email', staff), 'Notifications'); return { ok: true };
+    case 'pushTest': {
+      const rows = check(await sb.from('push_subs').select('*').eq('endpoint', String(body.endpoint || '')).eq('email', staff), 'Notifications');
+      const sent = await sendTo(rows, { title: 'EDT Offline', body: 'Notifications work on this device.', url: '/', tag: 'test' });
+      must(sent, 502, 'The notification didn’t go through. Switch notifications off and on again.');
       return { ok: true };
     }
 

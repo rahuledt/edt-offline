@@ -106,7 +106,7 @@ export default function SetupGuide({ onClose, onAdd }) {
               <Fold title="“Not allowed” or a security error on Xiaomi"><P>Turn on “USB debugging (Security settings)” in Developer options (step 2), then sign out of the Mi account and try again.</P></Fold>
               <Fold title="The tablet isn’t listed by adb devices"><P>Try another cable (some only charge), unlock the tablet, and look for the Allow pop-up.</P></Fold>
               <Fold title="The hair scope or thermal camera isn’t found"><P>Check the Camera permission (step 6), then unplug it and plug it in again. Tap Allow when the tablet asks.</P></Fold>
-              <Fold title="How do staff leave the kiosk lock?"><P>Hold the top-right corner of the tablet for 3 seconds, enter the staff password, then App settings. Or use “Turn kiosk lock off” on the tablet’s page here.</P></Fold>
+              <Fold title="How do staff leave the kiosk lock?"><P>Hold the top-right corner of the tablet for 3 seconds, enter the staff password, then App settings. Or use “Turn kiosk lock off” on the tablet’s page here. No internet? After pressing Unlock the tablet offers a number; get the code for it on the tablet’s page here, under Unlock without internet.</P></Fold>
               <Fold title="Removing a tablet for good"><P>Use “Release device” on its page, then Remove. Release gives up the lock and silent updates, and getting them back means doing steps 1 to 5 again.</P></Fold>
             </div>
           </div>

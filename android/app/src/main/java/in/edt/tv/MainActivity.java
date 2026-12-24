@@ -304,6 +304,8 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) { }
     }
 
+    // Out in Android's Wi-Fi settings; lock again on return.
+    private boolean relock = false, wentOut = false;
     private boolean kioskWanted() { return getSharedPreferences("edt", MODE_PRIVATE).getBoolean("kiosk", isOwner()); }
 
     private boolean inKiosk() {
@@ -360,6 +362,15 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void saveIdentity(String s) { prefs.edit().putString("identity", s == null ? "" : s).apply(); }
         @JavascriptInterface public void migrated() { runOnUiThread(() -> { prefs.edit().putBoolean("moved", true).apply(); loadApp(); }); }
         @JavascriptInterface public void openSettings() { runOnUiThread(MainActivity.this::showSettings); }
+        /** Staff panel: Android's Wi-Fi settings. The kiosk lock comes back when staff return to the app. */
+        @JavascriptInterface public void openWifi() { runOnUiThread(() -> {
+            relock = inKiosk();
+            if (relock) exitKiosk();
+            try { startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS)); wentOut = true; } catch (Exception e) {
+                if (relock) { relock = false; enterKiosk(); }
+                Toast.makeText(MainActivity.this, "Wi-Fi settings didn't open", Toast.LENGTH_LONG).show();
+            }
+        }); }
         /** Only from a dashboard command: gives up device owner (silent updates, kiosk). */
         @JavascriptInterface public void releaseDevice() { runOnUiThread(MainActivity.this::releaseDevice); }
         @JavascriptInterface public boolean isKiosk() { return inKiosk(); }
@@ -628,6 +639,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         wakeUp();
+        if (wentOut) { wentOut = false; if (relock && kioskWanted()) enterKiosk(); relock = false; }
         web.onResume();
         hideSystemUi();
     }
