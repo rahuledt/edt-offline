@@ -246,6 +246,47 @@ export function ProductVideos({ product: p, library, tv, go, openProduct, playOn
   const vids = p.videoIds.map((id) => library.find((v) => v.id === id)).filter(Boolean);
   const [cur, setCur] = useState(Math.max(0, vids.findIndex((v) => v.id === start)));
   const v = vids[cur];
+  const V = usePortrait();
+  const rail = useRef([]);
+  useEffect(() => { rail.current[cur]?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); }, [cur]);
+  // Upright: the whole video, big, in the middle; the other videos in a strip to scroll at the bottom.
+  if (V) {
+    return (
+      <div style={{ position: 'absolute', inset: 0, background: C.ch }}>
+        <TopBar dark tv={tv} left={<Back dark label={shortName(p)} onClick={() => go('product', { product: p })} />} />
+        <div style={{ position: 'absolute', left: 0, right: 0, top: 88, bottom: 0, display: 'flex', flexDirection: 'column', gap: 16, paddingBottom: 24 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, padding: '0 32px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8 }}><Tag cat={p.category}>{shortName(p).split(' ')[0]}</Tag><Display size={34} color={C.wh}>{vids.length === 1 ? 'One real kitchen.' : `${vids.length} real videos.`}</Display></div>
+            {tv && v && <Btn kind="white" h={48} icon={<Monitor size={16} />} onClick={() => playOnTv(v)}>Play on TV</Btn>}
+          </div>
+          <div style={{ flex: 1, minHeight: 0, display: 'flex', justifyContent: 'center', padding: '0 32px', position: 'relative' }}>
+            {v ? <Player video={v} fit="contain" onEnded={() => setCur((c) => (c + 1) % vids.length)} style={{ position: 'relative', height: '100%', aspectRatio: '9 / 16', maxWidth: '100%', overflow: 'hidden' }} /> : null}
+            {vids.length > 1 && <>
+              <button type="button" aria-label="Previous video" onClick={() => setCur((c) => (c - 1 + vids.length) % vids.length)} style={{ ...navBtn, left: 24 }}><ChevronUp size={24} color={C.wh} style={{ transform: 'rotate(-90deg)' }} /></button>
+              <button type="button" aria-label="Next video" onClick={() => setCur((c) => (c + 1) % vids.length)} style={{ ...navBtn, right: 24 }}><ChevronDown size={24} color={C.wh} style={{ transform: 'rotate(-90deg)' }} /></button>
+            </>}
+          </div>
+          {vids.length > 1 && (
+            <div className="edt-scroll" style={{ display: 'flex', gap: 10, overflowX: 'auto', overflowY: 'hidden', padding: '2px 32px', flex: 'none' }}>
+              {vids.map((x, k) => (
+                <button key={x.id} ref={(el) => { rail.current[k] = el; }} type="button" onClick={() => setCur(k)} className="edt-press" aria-label={`Video ${k + 1}`}
+                  style={{ position: 'relative', flex: 'none', width: 104, aspectRatio: '9/16', padding: 0, border: 0, cursor: 'pointer', opacity: k === cur ? 1 : 0.7 }}>
+                  <Thumb video={x} style={{ position: 'absolute', inset: 0 }} />
+                  {k === cur && <span style={{ position: 'absolute', inset: 0, border: `3px solid ${C.or}`, zIndex: 1, pointerEvents: 'none' }} />}
+                  <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 6, display: 'flex', justifyContent: 'flex-end', background: 'linear-gradient(to top, rgba(0,0,0,.6), transparent)' }}><Data color={C.wh} size={10}>{fmtDuration(x.duration)}</Data></div>
+                </button>
+              ))}
+            </div>
+          )}
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center', borderTop: `1px solid ${C.lineD}`, padding: '16px 32px 0', flex: 'none' }}>
+            <Img src={sized(p.image, 160)} fit="contain" style={{ width: 56, height: 56, background: C.wh }} />
+            <div style={{ flex: 1 }}><Text size={16} weight={500} color={C.wh} lh={1.2}>{shortName(p)}</Text><Data color={C.dune} size={11}>{formatPrice(p.price)}</Data></div>
+            <Btn kind="ondark" h={44} onClick={() => openProduct(p)}>View product</Btn>
+          </div>
+        </div>
+      </div>
+    );
+  }
   return (
     <div style={{ position: 'absolute', inset: 0, background: C.ch }}>
       <TopBar dark tv={tv} left={<Back dark label={shortName(p)} onClick={() => go('product', { product: p })} />} />
@@ -276,7 +317,7 @@ export function ProductVideos({ product: p, library, tv, go, openProduct, playOn
 }
 
 // Big vertical player with play/pause + sound.
-function Player({ video, onEnded: next, style }) {
+function Player({ video, onEnded: next, style, fit = 'cover' }) {
   const [playing, setPlaying] = useState(true);
   const [muted, setMuted] = useState(true); // muted by default; tap the speaker for sound
   const [prog, setProg] = useState(0);
@@ -284,7 +325,8 @@ function Player({ video, onEnded: next, style }) {
   const onEnded = () => { track('video_done', { mediaId: video.id }); next?.(); };
   return (
     <div style={{ background: '#000', ...style }}>
-      <Clip key={video.id} url={video.url} poster={video.thumb} playing={playing} muted={muted} fit="cover" onEnded={onEnded} onProgress={setProg} style={{ position: 'absolute', inset: 0 }} />
+      {fit === 'contain' && video.thumb && <Img src={video.thumb} style={{ position: 'absolute', inset: -30, filter: 'blur(28px) brightness(.5)' }} />}
+      <Clip key={video.id} url={video.url} poster={video.thumb} playing={playing} muted={muted} fit={fit} onEnded={onEnded} onProgress={setProg} style={{ position: 'absolute', inset: 0 }} />
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 18, background: 'linear-gradient(to top, rgba(0,0,0,.85), transparent)', display: 'flex', flexDirection: 'column', gap: 10 }}>
         <Data color={C.dune} size={11}>{[creditOf(video), video.source === 'instagram' ? 'Instagram' : null].filter(Boolean).join(' · ')}</Data>
         <div style={{ height: 3, background: '#3A3A36' }}><div style={{ width: `${Math.round(prog * 100)}%`, height: '100%', background: C.wh }} /></div>
@@ -296,6 +338,7 @@ function Player({ video, onEnded: next, style }) {
     </div>
   );
 }
+const navBtn = { position: 'absolute', top: '50%', marginTop: -26, width: 52, height: 52, borderRadius: '50%', border: 0, background: 'rgba(255,255,255,.16)', display: 'grid', placeItems: 'center', cursor: 'pointer', zIndex: 2 };
 const iconBtn = { width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'transparent', border: 0, cursor: 'pointer', padding: 0 };
 
 // ---------- watch feed (T06) ----------
