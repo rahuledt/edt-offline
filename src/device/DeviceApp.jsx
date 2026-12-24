@@ -166,7 +166,7 @@ export default function DeviceApp() {
     if (!identity) return;
     const beat = async () => {
       try {
-        const r = await deviceApi('heartbeat', identity, { status: { ...statusRef.current, build: BUILD_ID, ...sleepInfo(), ...scopeInfo(), ...bleInfo() }, appVersion: appVersion() });
+        const r = await deviceApi('heartbeat', identity, { status: { ...statusRef.current, build: BUILD_ID, size: `${window.innerWidth}x${window.innerHeight}`, ...sleepInfo(), ...scopeInfo(), ...bleInfo() }, appVersion: appVersion() });
         setNetError('');
         if (r.rev && r.rev !== bundleRef.current?.rev) fetchBundle();
       } catch (e) {
