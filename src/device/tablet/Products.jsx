@@ -92,10 +92,10 @@ export function ProductGrid({ products, library, tv, go, openProduct, category }
 }
 
 // ---------- detail (T04) ----------
-export function ProductDetail({ product: p, library, tv, go, clearTv, config, showWeb, sendToPhone, products = [] }) {
+export function ProductDetail({ product: p, library, tv, go, clearTv, config, showWeb, sendToPhone, products = [], tab: startTab }) {
   const pics = [p.cutout, ...p.images].filter(Boolean);
   const [img, setImg] = useState(pics[0] || p.image);
-  const [tab, setTab] = useState('overview');
+  const [tab, setTab] = useState(startTab || 'overview');
   const [report, setReport] = useState(null);
   const openReport = (r) => { track('report', { productId: p.id }); setReport(r); };
   const pickTab = (id) => { if (id === 'reviews') track('reviews', { productId: p.id }); setTab(id); };
@@ -122,7 +122,7 @@ export function ProductDetail({ product: p, library, tv, go, clearTv, config, sh
           </div>
         )}
       </div>
-      <TopBar tv={tv} left={<div style={{ background: C.wh, paddingRight: 10 }}><Back label="Products" onClick={() => { clearTv(); go('products'); }} /></div>} />
+      <TopBar tv={tv} left={<div style={{ background: C.wh, paddingRight: 10 }}><Back label={config?.startScreen === 'single' ? 'Home' : 'Products'} onClick={() => { clearTv(); go(config?.startScreen === 'single' ? 'home' : 'products'); }} /></div>} />
       <div className="edt-in" style={V ? { position: 'absolute', left: 32, right: 32, top: 'calc(40% + 28px)', bottom: 32, display: 'flex', flexDirection: 'column', gap: 18 }
         : { position: 'absolute', left: 'calc(48% + 48px)', right: 32, top: 96, bottom: 32, display: 'flex', flexDirection: 'column', gap: 18 }}>
         {p.tagline && <Data>{p.tagline}</Data>}

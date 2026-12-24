@@ -10,6 +10,7 @@ import { C, MONO, SANS, Wordmark, Badge, Eyebrow, Data, Display, Text, Bar, Tag,
 import { withTabletDefaults, loopVideos, featureActive, sized, isPortraitVideo, formatPrice } from '../../lib/displayDefaults.js';
 import { syncCache } from '../../lib/mediaCache.js';
 import { Clip } from '../media.jsx';
+import SingleHome from './SingleHome.jsx';
 import { ProductGrid, ProductDetail, ProductVideos, Watch, ProductPicture, OfferLine } from './Products.jsx';
 import HairTest from './HairTest.jsx';
 import HeatTest from './HeatTest.jsx';
@@ -37,7 +38,9 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
 
   // 'suki' = the SUKI Care home screen (shown wherever the menu would be).
   const sukiHome = config.startScreen === 'suki';
-  const startView = config.startScreen && config.startScreen !== 'menu' && !sukiHome && m[config.startScreen] ? config.startScreen : 'home';
+  // 'single' = one product, full screen, with the other EDT products in a strip.
+  const singleHome = config.startScreen === 'single';
+  const startView = config.startScreen && config.startScreen !== 'menu' && !sukiHome && !singleHome && m[config.startScreen] ? config.startScreen : 'home';
   const restView = config.welcome === false ? startView : 'attract';
   const [route, setRoute] = useState(() => ({ view: restView, rest: true }));
   const [webOpen, setWebOpen] = useState(false); // website page shown over the app
@@ -162,6 +165,7 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
   const [phoneFor, setPhoneFor] = useState(null); // product for "send to my phone"
   const sendToPhone = (p) => { track('send_phone', { productId: p.id }); setPhoneFor(p); };
   const featured = featureActive(config.feature) ? productById.get(config.feature.productId) : null;
+  const singleProduct = singleHome ? (productById.get(config.singleProductId) || products[0] || null) : null;
 
   // Hidden team check-in: long-press the EDT logo (top-left) for 2 s.
   // Hidden staff panel: hold the top-right corner for 3 s.
@@ -193,7 +197,8 @@ export default function TabletScreen({ bundle, reportStatus, setBusy, api, staff
     case 'hair': body = <HairTest {...ctx} api={api} setBusyFlow={setBusyFlow} />; break;
     case 'booth': body = <Booth {...ctx} api={api} setBusyFlow={setBusyFlow} />; break;
     case 'heat': body = <HeatTest {...ctx} api={api} setBusyFlow={setBusyFlow} />; break;
-    default: body = sukiHome ? <SukiHome {...ctx} modules={m} /> : <Home {...ctx} modules={m} featured={featured} />;
+    default: body = singleHome && singleProduct ? <SingleHome {...ctx} modules={m} product={singleProduct} others={[...productById.values()].filter((x) => x.id !== singleProduct.id)} picture={config.singlePicture || ''} />
+      : sukiHome ? <SukiHome {...ctx} modules={m} /> : <Home {...ctx} modules={m} featured={featured} />;
   }
 
   return (

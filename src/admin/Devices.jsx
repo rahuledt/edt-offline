@@ -1,11 +1,12 @@
 // D06/D07 · Stores & screens — pair devices, set up each tablet and TV.
 import React, { useMemo, useRef, useState } from 'react';
-import { Plus, Monitor, Tablet, Zap, RotateCw, Trash2, Download, X } from 'lucide-react';
+import { Plus, Monitor, Tablet, Zap, RotateCw, Trash2, Download, X, Upload } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient.js';
 import { C, MONO, Data, Text, Btn, Eyebrow, Toggle, Chip } from '../ui/kit.jsx';
 import { withTvDefaults, withTabletDefaults } from '../lib/displayDefaults.js';
 import { PageHead, Field, Input, Select, Sheet, Status, Notice, Segmented, Empty } from './dui.jsx';
 import { adminApi, must, notifyDevices } from './api.js';
+import { uploadImage } from './images.js';
 import { isLight, effectCount, defaultOrder } from '../lib/lights.js';
 
 const ptitle = (p) => p.title || p.sh_title || 'Untitled';
@@ -138,6 +139,25 @@ const SwitchRow = ({ label, sub, on, onChange }) => (
 const LIGHT_COLOURS = [['#FFFFFF', 'White'], ['#FFB46B', 'Warm white'], ['#FF0000', 'Red'], ['#FF5A00', 'Orange'], ['#FFD000', 'Yellow'], ['#D9F23A', 'Lime'], ['#00FF00', 'Green'], ['#00FFFF', 'Cyan'], ['#0000FF', 'Blue'], ['#8A2BE2', 'Purple'], ['#FF2D95', 'Pink']];
 
 // Bluetooth LED strips under the products: find them from the tablet, say which product each one sits under.
+// The picture at the top of the one-product screen, for this tablet only.
+function SinglePicture({ url, folder, onChange }) {
+  const ref = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const pick = async (f) => { if (!f) return; setBusy(true); try { onChange(await uploadImage(f, folder)); } catch (e) { window.alert(e.message); } setBusy(false); };
+  return (
+    <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+      <div style={{ width: 120, height: 120, flex: 'none', border: `1px dashed ${C.line}`, background: C.wh, display: 'grid', placeItems: 'center', overflow: 'hidden' }}>
+        {url ? <img src={url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Data size={10}>Cut-out</Data>}
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <Btn kind="light" h={40} icon={<Upload size={15} />} onClick={() => ref.current?.click()} disabled={busy}>{busy ? 'Uploading…' : url ? 'Replace picture' : 'Upload picture'}</Btn>
+        {url && <Btn kind="light" h={36} icon={<X size={14} />} onClick={() => onChange('')}>Use the cut-out</Btn>}
+      </div>
+      <input ref={ref} type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
+    </div>
+  );
+}
+
 function LightsSection({ d, cfg, set, products, cmd }) {
   const [found, setFound] = useState(() => (d.status?.ble?.found || []).filter((f) => isLight(f.name)));
   const [looking, setLooking] = useState(false);
@@ -359,10 +379,22 @@ function DeviceSheet({ device: d, data, reload, onClose, cmd }) {
             <Field label={cfg.welcome === false ? 'The tablet opens on' : 'A touch on the welcome screen opens'} hint="Pick one module to make this a dedicated tablet (e.g. a SUKI hair-test station). Visitors can still go back to the menu.">
               <Select value={cfg.startScreen || 'menu'} onChange={(e) => set({ startScreen: e.target.value })}>
                 <option value="menu">The menu (all modules)</option>
+                <option value="single">One product, full screen (pick it below)</option>
                 <option value="suki">SUKI Care home (hair test, heat test, SUKI, compare, videos)</option>
                 {[['products', 'Products'], ['watch', 'Watch'], ['hair', 'SUKI hair test'], ['booth', 'Anime portrait'], ['heat', 'SUKI heat test']].filter(([k]) => cfg.modules[k]).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </Select>
             </Field>
+            {cfg.startScreen === 'single' && <>
+              <Field label="The product on this tablet" hint="It fills the screen with its price, offer, videos, compare and test reports. The other EDT products show in a strip at the bottom.">
+                <Select value={cfg.singleProductId || ''} onChange={(e) => set({ singleProductId: e.target.value })}>
+                  <option value="">Pick a product…</option>
+                  {products.map((p) => <option key={p.id} value={p.id}>{ptitle(p)}</option>)}
+                </Select>
+              </Field>
+              <Field label="Picture at the top" hint="Only for this tablet. Empty = the product’s cut-out on white. Use a tall picture for an upright tablet, a wide one for a sideways tablet.">
+                <SinglePicture url={cfg.singlePicture || ''} folder={`appearance/${d.id}/single`} onChange={(u) => set({ singlePicture: u })} />
+              </Field>
+            </>}
             <Text size={13} color={C.clay}>This tablet’s own wallpapers and headlines: Look &amp; text → pick this tablet.</Text>
           </Section>
           <LightsSection d={d} cfg={cfg} set={set} products={products} cmd={cmd} />
