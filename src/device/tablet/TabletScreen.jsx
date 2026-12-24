@@ -224,10 +224,11 @@ export function Attract({ style = 'video', products = [], reels = [], ...rest })
   if (style === 'reels' && reels.length) return <AttractReels reels={reels} {...rest} />;
   // An upright screen plays one video at a time, full screen, sliding up to the
   // next when it ends (vertical videos first).
+  // The chosen loop decides what plays (Reels uses its own pick of products).
   if (upright && (style === 'video' || style === 'videoCard' || style === 'reels')) {
     const vids = rest.videos || [];
     const tall = vids.filter(isPortraitVideo);
-    const list = reels.length ? reels : (tall.length ? tall : vids);
+    const list = style === 'reels' && reels.length ? reels : (tall.length ? tall : vids);
     if (list.length) return <AttractReels reels={list} {...rest} />;
   }
   const offerOn = products.find((p) => p.offerLabel);
