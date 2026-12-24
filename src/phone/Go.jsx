@@ -2,6 +2,7 @@
 // Shows the product, the store-only offer (code revealed after a mobile
 // number, if the offer asks for one) and a link that opens the product on
 // edtworld.com with the code already applied.
+import { storeLine } from '../lib/stores.js';
 import React, { useEffect, useState } from 'react';
 import { C, Wordmark, Eyebrow, Data, Display, Text, Btn, Img, Stars, KitStyle } from '../ui/kit.jsx';
 import { formatPrice } from '../lib/displayDefaults.js';
@@ -89,7 +90,7 @@ export default function Go() {
               <Btn kind="dark" h={56} style={{ width: '100%' }}>{code ? 'Buy on edtworld.com · code applied' : 'See it on edtworld.com'}</Btn>
             </a>
           )}
-          <Text size={12} color={C.clay} lh={1.4}>{`Saved from the EDT display at ${data.store.name}${data.store.city ? `, ${data.store.city}` : ''}. Keep this page to come back to it.`}</Text>
+          <Text size={12} color={C.clay} lh={1.4}>{`Saved from the EDT display at ${storeLine(data.store)}. Keep this page to come back to it.`}</Text>
         </div>
       )}
     </div>

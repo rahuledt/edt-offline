@@ -431,3 +431,28 @@ begin
     execute format('create trigger log_change after insert or update or delete on public.%I for each row execute function public.log_change()', t);
   end loop;
 end $$;
+
+-- ---------------------------------------------------------------------------
+-- Promoter sign-ins (migration promoter_logins): who, on which tablet or phone, where.
+-- Signing in at another store moves the promoter there (promoter_transfers, moved_by 'Automatic').
+create table if not exists public.promoter_logins (
+  id uuid primary key default gen_random_uuid(),
+  promoter_id uuid not null references public.promoters(id) on delete cascade,
+  store_id uuid references public.stores(id) on delete set null,
+  device_id uuid references public.devices(id) on delete set null,
+  via text not null check (via in ('tablet','phone')),
+  lat double precision, lng double precision, accuracy_m int,
+  created_at timestamptz not null default now()
+);
+create index if not exists promoter_logins_at on public.promoter_logins (created_at desc);
+create index if not exists promoter_logins_who on public.promoter_logins (promoter_id, created_at desc);
+alter table public.promoter_logins enable row level security;
+revoke all on public.promoter_logins from anon, authenticated;
+grant select on public.promoter_logins to authenticated;
+create policy staff_read on public.promoter_logins for select to authenticated using ((select is_staff()));
+-- where each tablet is (saved when a promoter signs in or checks in on it)
+alter table public.devices add column if not exists lat double precision, add column if not exists lng double precision, add column if not exists accuracy_m int, add column if not exists located_at timestamptz;
+
+-- Store chains (migration store_chains): a store is a location (area) of a chain, or standalone (chain null).
+-- stores.name is the full name shown everywhere: chain + area (or chain + city).
+alter table public.stores add column if not exists chain text, add column if not exists area text;

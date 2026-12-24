@@ -18,9 +18,88 @@ export async function authPromoter(d, promoterId, pin) {
   const sb = db();
   const { data: p } = await sb.from('promoters').select('*').eq('id', String(promoterId || '')).maybeSingle();
   must(p && p.active, 404, 'Not found — ask your manager to add you');
-  must(!p.store_id || !d.store_id || p.store_id === d.store_id, 403, 'You are set up for another store');
   await checkPin(p, pin);
   return p;
+}
+
+// ---------- sign in with mobile number + PIN (tablet and phone) ----------
+export const mobileOf = (v) => String(v || '').replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
+export async function findByMobile(phone, pin) {
+  const mobile = mobileOf(phone);
+  must(/^\d{10}$/.test(mobile), 400, 'Enter your 10-digit mobile number');
+  must(/^\d{4}$/.test(String(pin || '')), 400, 'Enter your 4-digit PIN');
+  const rows = check(await db().from('promoters').select('*').eq('active', true).not('phone', 'is', null), 'Promoters');
+  const found = rows.filter((r) => mobileOf(r.phone) === mobile);
+  must(found.length > 0, 404, 'This number isn’t set up — ask your manager to add it in the dashboard');
+  must(found.length === 1, 409, 'Two promoters share this number — ask your manager to fix it');
+  await checkPin(found[0], pin);
+  return found[0];
+}
+
+// A location sent by a browser, cleaned up; {} when it's missing or nonsense.
+export function geo({ lat, lng, accuracy } = {}) {
+  const a = Number(lat); const b = Number(lng);
+  if (lat == null || lng == null || !Number.isFinite(a) || !Number.isFinite(b) || Math.abs(a) > 90 || Math.abs(b) > 180) return {};
+  const acc = Number(accuracy);
+  return { lat: a, lng: b, accuracy_m: accuracy != null && Number.isFinite(acc) ? Math.min(100000, Math.round(acc)) : null };
+}
+export function metres(a, b) {
+  const R = Math.PI / 180; const x = (b.lng - a.lng) * R * Math.cos(((a.lat + b.lat) / 2) * R); const y = (b.lat - a.lat) * R;
+  return Math.round(Math.hypot(x, y) * 6371000);
+}
+
+// Where a tablet is: kept from its own location whenever a promoter uses it. This is
+// also how the app knows where each store is.
+export async function placeTablet(d, where) {
+  if (where.lat == null || !d.id || (where.accuracy_m != null && where.accuracy_m > 500)) return;
+  await db().from('devices').update({ ...where, located_at: new Date().toISOString() }).eq('id', d.id);
+}
+
+// The store a phone is standing in: the nearest one with a tablet whose location is known.
+const NEAR_M = 300;
+export async function storeNear(where) {
+  if (where.lat == null || (where.accuracy_m != null && where.accuracy_m > 500)) return null;
+  const { data } = await db().from('devices').select('store_id, lat, lng').eq('claimed', true).eq('role', 'tablet').not('store_id', 'is', null).not('lat', 'is', null);
+  const best = (data || []).map((t) => ({ id: t.store_id, m: metres(where, t) })).sort((a, b) => a.m - b.m)[0];
+  return best && best.m <= NEAR_M ? best.id : null;
+}
+
+// Signing in at another store moves the promoter there; nobody types transfers in.
+export async function moveTo(p, storeId, how) {
+  if (!storeId || p.store_id === storeId) return false;
+  const sb = db(); const from = p.store_id || null;
+  // Only the request that really changes the store writes the history line.
+  let q = sb.from('promoters').update({ store_id: storeId }).eq('id', p.id);
+  q = from ? q.eq('store_id', from) : q.is('store_id', null);
+  const changed = check(await q.select('id'), 'Promoter');
+  p.store_id = storeId;
+  if (!changed.length) return false;
+  check(await sb.from('promoter_transfers').insert({ promoter_id: p.id, from_store_id: from, to_store_id: storeId, note: how, moved_by: 'Automatic' }), 'Transfer');
+  return true;
+}
+
+export async function logLogin(p, { storeId, deviceId, via, where }) {
+  return check(await db().from('promoter_logins').insert({ promoter_id: p.id, store_id: storeId || null, device_id: deviceId || null, via, ...where }).select('id').single(), 'Login').id;
+}
+
+// Sign in on a store tablet.
+export async function tabletLogin(d, body) {
+  must(d.role === 'tablet' && d.claimed, 403, 'Only store tablets');
+  const p = await findByMobile(body.phone, body.pin);
+  const where = geo(body);
+  const loginId = await logLogin(p, { storeId: d.store_id, deviceId: d.id, via: 'tablet', where });
+  await placeTablet(d, where);
+  const moved = await moveTo(p, d.store_id, `Signed in on ${d.name || 'a store tablet'}`);
+  return { promoterId: p.id, loginId, moved, me: await dashboard(p, d, null) };
+}
+// The tablet found its location a moment after the sign-in: add it to that sign-in.
+export async function tabletLoginPlace(d, body) {
+  const p = await authPromoter(d, body.promoterId, body.pin);
+  const where = geo(body);
+  must(where.lat != null, 400, 'No location');
+  await db().from('promoter_logins').update(where).eq('id', String(body.loginId || '')).eq('promoter_id', p.id).eq('device_id', d.id).is('lat', null);
+  await placeTablet(d, where);
+  return { ok: true };
 }
 
 // The PIN itself, with lockout (5 wrong tries → 10 minutes). Used by the tablet and the phone page.

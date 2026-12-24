@@ -10,7 +10,7 @@ import {
   db, handler, must, check, sha256, pairCode, randomKey, pinHash, loadDevice, loadCatalog, contentRev,
   channelFor, broadcast, toDevice, storePortrait, APP_ORIGIN, HttpError, STAFF_PIN, loadOffers, goSig,
 } from './_lib/server.js';
-import { authPromoter, me, report, leave } from './_lib/promoter.js';
+import { authPromoter, me, report, leave, geo, placeTablet, moveTo, tabletLogin, tabletLoginPlace } from './_lib/promoter.js';
 import { sendProductLink, whatsappReady } from './_lib/whatsapp.js';
 import { resolveAppearance } from '../src/lib/appearance.js';
 
@@ -32,7 +32,8 @@ export default handler(async (req, body) => {
     case 'staff': return staff(device, body);
     case 'track': return track(device, body);
     case 'phoneLink': return phoneLink(req, device, body);
-    case 'team': return team(device);
+    case 'promoterLogin': return tabletLogin(device, body);
+    case 'promoterPlace': return tabletLoginPlace(device, body);
     case 'attend': return attend(device, body);
     case 'lead': return lead(req, device, body);
     case 'debugBlob': return debugBlob(device, body);
@@ -177,16 +178,6 @@ async function staff(d, { pin, op, loopId, target, productId, hours, control }) 
 const PHOTO_KEEP_DAYS = Number(process.env.ATTENDANCE_PHOTO_DAYS || 60);
 const dayStart = () => { const d = new Date(Date.now() + 330 * 60000); d.setUTCHours(0, 0, 0, 0); return new Date(d.getTime() - 330 * 60000).toISOString(); }; // IST midnight
 
-async function team(d) {
-  must(d.role === 'tablet' && d.claimed, 403, 'Only store tablets');
-  let q = db().from('promoters').select('id, name, store_id').eq('active', true).order('name');
-  q = d.store_id ? q.or(`store_id.eq.${d.store_id},store_id.is.null`) : q.is('store_id', null);
-  const people = check(await q, 'Team');
-  const today = people.length ? check(await db().from('attendance').select('promoter_id, kind, created_at').in('promoter_id', people.map((p) => p.id)).gte('created_at', dayStart()).order('created_at'), 'Attendance') : [];
-  const last = new Map(); for (const a of today) last.set(a.promoter_id, a);
-  return { people: people.map((p) => ({ id: p.id, name: p.name, in: last.get(p.id)?.kind === 'in', at: last.get(p.id)?.created_at || null })) };
-}
-
 async function attend(d, { promoterId, pin, imageBase64, mime, lat, lng, accuracy }) {
   const p = await authPromoter(d, promoterId, pin);
   const sb = db();
@@ -198,7 +189,10 @@ async function attend(d, { promoterId, pin, imageBase64, mime, lat, lng, accurac
   const path = `${new Date().toISOString().slice(0, 10)}/${p.id}/${kind}-${Date.now()}-${randomKey(3)}.${ext}`;
   const up = await sb.storage.from('attendance').upload(path, Buffer.from(imageBase64, 'base64'), { contentType: ext === 'webp' ? 'image/webp' : 'image/jpeg' });
   if (up.error) throw new HttpError(500, `Photo: ${up.error.message}`);
-  const row = check(await sb.from('attendance').insert({ promoter_id: p.id, store_id: d.store_id, device_id: d.id, kind, photo_path: path, ...geo(lat, lng, accuracy) }).select('created_at').single(), 'Attendance');
+  const where = geo({ lat, lng, accuracy });
+  await placeTablet(d, where);
+  await moveTo(p, d.store_id, `Checked in on ${d.name || 'a store tablet'}`);
+  const row = check(await sb.from('attendance').insert({ promoter_id: p.id, store_id: d.store_id, device_id: d.id, kind, photo_path: path, ...where }).select('created_at').single(), 'Attendance');
 
   let late = false;
   if (kind === 'in' && p.shift_start) {
@@ -208,14 +202,6 @@ async function attend(d, { promoterId, pin, imageBase64, mime, lat, lng, accurac
   }
   pruneAttendancePhotos();
   return { ok: true, name: p.name, kind, at: row.created_at, late };
-}
-
-// Where the tablet was when the selfie was taken (if the tablet shared it).
-function geo(lat, lng, accuracy) {
-  const a = Number(lat); const b = Number(lng);
-  if (lat == null || lng == null || !Number.isFinite(a) || !Number.isFinite(b) || Math.abs(a) > 90 || Math.abs(b) > 180) return {};
-  const acc = Number(accuracy);
-  return { lat: a, lng: b, accuracy_m: Number.isFinite(acc) ? Math.min(100000, Math.round(acc)) : null };
 }
 
 async function pruneAttendancePhotos() {

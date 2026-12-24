@@ -189,7 +189,13 @@ function SignIn({ onIn }) {
   const submit = async (e) => {
     e.preventDefault(); setErr(''); setBusy(true);
     try {
-      const r = await fetch('/api/promoter', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'login', phone, pin }) });
+      // Saved with the sign-in, so the store is known without anyone typing it. Never blocks signing in.
+      const where = await new Promise((ok) => {
+        if (!navigator.geolocation) { ok({}); return; }
+        const stop = setTimeout(() => ok({}), 12000);
+        navigator.geolocation.getCurrentPosition((g) => { clearTimeout(stop); ok({ lat: g.coords.latitude, lng: g.coords.longitude, accuracy: g.coords.accuracy }); }, () => { clearTimeout(stop); ok({}); }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+      });
+      const r = await fetch('/api/promoter', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'login', phone, pin, ...where }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || 'Could not sign in');
       localStorage.setItem(TOKEN, d.token); onIn(d);
@@ -202,7 +208,7 @@ function SignIn({ onIn }) {
         <div>
           <Data size={11}>EDT store team</Data>
           <Display size={38} style={{ marginTop: 6 }}>Sign in.</Display>
-          <Text size={15} color={C.clay} lh={1.45} style={{ marginTop: 8 }}>Use your mobile number and the 4-digit PIN you use on the store tablet.</Text>
+          <Text size={15} color={C.clay} lh={1.45} style={{ marginTop: 8 }}>Use your mobile number and the 4-digit PIN you use on the store tablet. Your location is saved when you sign in and check in, so your manager knows which store you’re at.</Text>
         </div>
         <label className="pp-field"><Data size={11}>Mobile number</Data>
           <input className="pp-input" value={phone} onChange={(e) => setPhone(e.target.value.replace(/[^\d+ ]/g, '').slice(0, 15))} inputMode="tel" autoComplete="tel" placeholder="98200 00000" />

@@ -117,7 +117,7 @@ function Login() {
 
 const TABLES = {
   stores: () => supabase.from('stores').select('*').order('name'),
-  devices: () => supabase.from('devices').select('id, name, role, store_id, linked_tv_id, config, status, app_version, last_seen, claimed, booth_key, created_at').eq('claimed', true).order('name'),
+  devices: () => supabase.from('devices').select('id, name, role, store_id, linked_tv_id, config, status, app_version, last_seen, claimed, booth_key, created_at, lat, lng, accuracy_m, located_at').eq('claimed', true).order('name'),
   media: () => supabase.from('media').select('*').order('created_at', { ascending: false }),
   products: () => supabase.from('products').select('*').order('sort').order('created_at'),
   loops: () => supabase.from('loops').select('*').order('created_at'),

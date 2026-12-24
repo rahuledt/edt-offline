@@ -7,6 +7,7 @@ import { supabase } from '../lib/supabaseClient.js';
 import { C, Data, Text, Btn, Chip, Toggle, Dot } from '../ui/kit.jsx';
 import { PageHead, Field, Input, Select, Sheet, Notice, Empty, Segmented } from './dui.jsx';
 import { adminApi, must } from './api.js';
+import { storeLine } from '../lib/stores.js';
 import { formatPrice } from '../lib/displayDefaults.js';
 
 const IST = 330 * 60000;
@@ -14,6 +15,9 @@ const istDay = (d) => new Date(d.getTime() + IST).toISOString().slice(0, 10);
 const dayRange = (day) => { const start = new Date(`${day}T00:00:00Z`).getTime() - IST; return [new Date(start).toISOString(), new Date(start + 864e5).toISOString()]; };
 const hm = (iso) => (iso ? new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : '—');
 const mins = (iso) => { const d = new Date(Date.parse(iso) + IST); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
+
+// Two stores can share a name, so the city always goes with it.
+const storeLabel = (stores, id) => storeLine(stores.find((x) => x.id === id));
 
 export default function Team({ data }) {
   const [view, setView] = useState('day');
@@ -48,7 +52,7 @@ export default function Team({ data }) {
     });
   }, [day]);
 
-  const storeName = (id) => data.stores.find((s) => s.id === id)?.name || '—';
+  const storeName = (id) => storeLabel(data.stores, id) || 'Not at a store yet';
   const shown = (people || []).filter((p) => p.active && (store === 'all' || p.store_id === store));
   const byPerson = useMemo(() => { const m = new Map(); for (const r of rows) m.set(r.promoter_id, [...(m.get(r.promoter_id) || []), r]); return m; }, [rows]);
   const shiftDay = (n) => { const d = new Date(`${day}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); setDay(d.toISOString().slice(0, 10)); };
@@ -90,10 +94,10 @@ export default function Team({ data }) {
         actions={<><Btn kind="light" h={44} icon={linkCopied ? <Check size={16} /> : <Smartphone size={16} />} title="Promoters sign in at this link with their mobile number and PIN" onClick={copyLink}>{linkCopied ? 'Link copied' : 'Phone link'}</Btn><Btn kind="light" h={44} icon={<Download size={16} />} onClick={exportMonth}>Month CSV</Btn><Btn kind="dark" h={44} icon={<Plus size={16} />} onClick={() => setEdit({})}>Add promoter</Btn></>} />
       {err && <Notice tone="error">{err}</Notice>}
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Segmented value={view} onChange={setView} options={[['day', 'Attendance'], ['sales', 'Sales'], ['off', pending ? `Time off · ${pending}` : 'Time off'], ['people', 'Promoters']]} />
+        <Segmented value={view} onChange={setView} options={[['day', 'Attendance'], ['logins', 'Sign-ins'], ['sales', 'Sales'], ['off', pending ? `Time off · ${pending}` : 'Time off'], ['people', 'Promoters']]} />
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           <Chip on={store === 'all'} onClick={() => setStore('all')}>All stores</Chip>
-          {data.stores.map((s) => <Chip key={s.id} on={store === s.id} onClick={() => setStore(s.id)}>{s.name}</Chip>)}
+          {data.stores.map((s) => <Chip key={s.id} on={store === s.id} onClick={() => setStore(s.id)}>{storeLabel(data.stores, s.id)}</Chip>)}
         </div>
       </div>
 
@@ -107,7 +111,7 @@ export default function Team({ data }) {
           </div>
           {people && !shown.length ? (
             <Empty title="No promoters yet." action={<Btn kind="dark" h={44} onClick={() => setEdit({})}>Add promoter</Btn>}>
-              Add each brand store promoter with a 4-digit PIN. On the store tablet they long-press the EDT logo for 2 seconds, tap their name, enter the PIN and take a selfie to check in or out.
+              Add each brand store promoter with a 4-digit PIN. On the store tablet they long-press the EDT logo for 2 seconds, sign in with their mobile number and PIN, and take a selfie to check in or out.
             </Empty>
           ) : (
             <div>
@@ -131,6 +135,7 @@ export default function Team({ data }) {
         </>
       )}
 
+      {view === 'logins' && <LoginsView data={data} people={people || []} store={store} storeName={storeName} day={day} setDay={setDay} />}
       {view === 'sales' && <SalesView people={people || []} store={store} storeName={storeName} />}
       {view === 'off' && <TimeOffView leaves={leaves} people={people || []} store={store} storeName={storeName} reload={loadLeaves} />}
 
@@ -157,10 +162,10 @@ export default function Team({ data }) {
 }
 
 function PromoterSheet({ p, stores, onClose, onSaved }) {
-  const [f, setF] = useState({ name: p.name || '', phone: p.phone || '', storeId: p.store_id || stores[0]?.id || '', shiftStart: p.shift_start || '10:00', pin: '', active: p.active !== false, targetType: p.target_type || 'units', targetValue: p.target_value ?? '', transferNote: '' });
+  const [f, setF] = useState({ name: p.name || '', phone: p.phone || '', storeId: p.store_id || '', shiftStart: p.shift_start || '10:00', pin: '', active: p.active !== false, targetType: p.target_type || 'units', targetValue: p.target_value ?? '', transferNote: '' });
   const [moves, setMoves] = useState([]);
   useEffect(() => { if (p.id) supabase.from('promoter_transfers').select('*').eq('promoter_id', p.id).order('created_at', { ascending: false }).then((r) => setMoves(r.data || [])); }, [p.id]);
-  const sName = (id) => stores.find((s) => s.id === id)?.name || 'Any store';
+  const sName = (id) => storeLabel(stores, id) || 'No store yet';
   const moving = Boolean(p.id) && (p.store_id || '') !== (f.storeId || '');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -172,12 +177,12 @@ function PromoterSheet({ p, stores, onClose, onSaved }) {
   };
   return (
     <Sheet title={p.id ? p.name : 'New promoter'} eyebrow="Team" onClose={onClose} width={560}
-      footer={<Btn kind="dark" onClick={save} disabled={busy || !f.name.trim() || (!p.id && f.pin.length !== 4)}>{busy ? 'Saving…' : 'Save'}</Btn>}>
+      footer={<Btn kind="dark" onClick={save} disabled={busy || !f.name.trim() || f.phone.replace(/\D/g, '').length < 10 || (!p.id && f.pin.length !== 4)}>{busy ? 'Saving…' : 'Save'}</Btn>}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <Field label="Name"><Input value={f.name} onChange={set('name')} autoFocus /></Field>
-        <Field label="Mobile" hint="They sign in on their phone at store.edtlife.com/promoter with this number and their PIN."><Input value={f.phone} onChange={set('phone')} inputMode="tel" /></Field>
+        <Field label="Mobile" hint="They sign in with this number and their PIN, on any store tablet and on their phone at store.edtlife.com/promoter."><Input value={f.phone} onChange={set('phone')} inputMode="tel" /></Field>
         <div style={{ display: 'flex', gap: 12 }}>
-          <Field label="Store" style={{ flex: 1 }}><Select value={f.storeId} onChange={set('storeId')}><option value="">Any store</option>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
+          <Field label="Current store" hint="Changes by itself when they sign in at another store." style={{ flex: 1 }}><Select value={f.storeId} onChange={set('storeId')}><option value="">Set at first sign-in</option>{stores.map((s) => <option key={s.id} value={s.id}>{storeLabel(stores, s.id)}</option>)}</Select></Field>
           <Field label="Shift starts" style={{ width: 150 }}><Input type="time" value={f.shiftStart} onChange={set('shiftStart')} /></Field>
         </div>
         {moving && <Field label={`Moving from ${sName(p.store_id)} to ${sName(f.storeId)}`} hint="Saved in this promoter’s transfer history. Their sales and attendance stay with them."><Input value={f.transferNote} onChange={set('transferNote')} placeholder="Reason (optional)" /></Field>}
@@ -186,8 +191,8 @@ function PromoterSheet({ p, stores, onClose, onSaved }) {
           <div style={{ paddingBottom: 22 }}><Segmented value={f.targetType} onChange={(v) => setF((x) => ({ ...x, targetType: v }))} options={[['units', 'Units'], ['value', '₹ value']]} /></div>
         </div>
         {p.id && <MonthTargets promoterId={p.id} />}
-        <Field label={p.id ? 'New PIN (leave empty to keep)' : 'PIN'} hint="4 digits. They type it on the tablet before the selfie, and on their phone to sign in."><Input value={f.pin} onChange={(e) => setF((x) => ({ ...x, pin: e.target.value.replace(/\D/g, '').slice(0, 4) }))} inputMode="numeric" placeholder="••••" style={{ letterSpacing: '0.3em', width: 140 }} /></Field>
-        {p.id && <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}><div style={{ flex: 1 }}><Text size={15}>Active</Text><Data size={10}>Inactive promoters don’t appear on the tablet</Data></div><Toggle on={f.active} onChange={(v) => setF((x) => ({ ...x, active: v }))} label="Active" /></div>}
+        <Field label={p.id ? 'New PIN (leave empty to keep)' : 'PIN'} hint="4 digits. They type it after their mobile number to sign in."><Input value={f.pin} onChange={(e) => setF((x) => ({ ...x, pin: e.target.value.replace(/\D/g, '').slice(0, 4) }))} inputMode="numeric" placeholder="••••" style={{ letterSpacing: '0.3em', width: 140 }} /></Field>
+        {p.id && <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}><div style={{ flex: 1 }}><Text size={15}>Active</Text><Data size={10}>Inactive promoters can’t sign in</Data></div><Toggle on={f.active} onChange={(v) => setF((x) => ({ ...x, active: v }))} label="Active" /></div>}
         {moves.length > 0 && (
           <Field label="Store history">
             <div>{moves.map((m) => (
@@ -406,7 +411,7 @@ function Transfers({ people, store, storeName }) {
   const [rows, setRows] = useState([]);
   useEffect(() => { supabase.from('promoter_transfers').select('*').order('created_at', { ascending: false }).limit(200).then((r) => setRows(r.data || [])); }, [people]);
   const name = new Map(people.map((p) => [p.id, p.name]));
-  const list = rows.filter((m) => m.from_store_id && (store === 'all' || m.from_store_id === store || m.to_store_id === store));
+  const list = rows.filter((m) => m.note !== 'Joined' && (store === 'all' || m.from_store_id === store || m.to_store_id === store));
   if (!list.length) return null;
   return (
     <section style={{ marginTop: 28 }}>
@@ -415,10 +420,56 @@ function Transfers({ people, store, storeName }) {
         <div key={m.id} style={{ display: 'grid', gridTemplateColumns: '120px 200px 1fr auto', gap: 16, padding: '10px 0', borderTop: `1px solid ${C.line}`, alignItems: 'baseline' }}>
           <Data size={11}>{new Date(m.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</Data>
           <Text size={15} weight={500}>{name.get(m.promoter_id) || 'Removed'}</Text>
-          <Text size={15}>{`${storeName(m.from_store_id)} → ${m.to_store_id ? storeName(m.to_store_id) : 'Any store'}`}</Text>
+          <Text size={15}>{`${storeName(m.from_store_id)} → ${m.to_store_id ? storeName(m.to_store_id) : 'No store'}`}</Text>
           <Data size={10}>{[m.note, m.moved_by].filter(Boolean).join(' · ')}</Data>
         </div>
       ))}
     </section>
+  );
+}
+
+// ---------- Sign-ins: who signed in, on which tablet or phone, and where ----------
+const apart = (a, b) => { const R = Math.PI / 180; const x = (b.lng - a.lng) * R * Math.cos(((a.lat + b.lat) / 2) * R); const y = (b.lat - a.lat) * R; return Math.hypot(x, y) * 6371000; };
+const far = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`);
+function LoginsView({ data, people, store, storeName, day, setDay }) {
+  const [rows, setRows] = useState(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    setRows(null); setErr('');
+    const [a, b] = dayRange(day);
+    supabase.from('promoter_logins').select('*').gte('created_at', a).lt('created_at', b).order('created_at', { ascending: false }).then((r) => { try { setRows(must(r)); } catch (e) { setErr(e.message); } });
+  }, [day]);
+  const name = new Map(people.map((p) => [p.id, p.name]));
+  const list = (rows || []).filter((r) => store === 'all' || r.store_id === store);
+  const tablets = (data.devices || []).filter((d) => d.role === 'tablet');
+  // A phone away from every store: say which store it was nearest to, and how far.
+  const nearest = (r) => (r.lat == null ? null : tablets.filter((t) => t.lat != null && t.store_id).map((t) => ({ t, m: apart(r, t) })).sort((x, y) => x.m - y.m)[0]);
+  const unknown = tablets.filter((t) => t.lat == null && t.store_id);
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <Input type="date" value={day} max={istDay(new Date())} onChange={(e) => e.target.value && setDay(e.target.value)} style={{ width: 170 }} />
+        <Text size={14} color={C.clay}>{rows ? `${list.length} sign-in${list.length === 1 ? '' : 's'}` : ''}</Text>
+      </div>
+      {err && <Notice tone="error">{err}</Notice>}
+      <div>
+        {list.map((r) => {
+          const t = tablets.find((x) => x.id === r.device_id); const n = r.via === 'phone' && !r.store_id ? nearest(r) : null;
+          return (
+            <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '12px 0', borderBottom: `1px solid ${C.line}`, flexWrap: 'wrap' }}>
+              <Data color={C.ch} size={13} style={{ width: 80 }}>{hm(r.created_at)}</Data>
+              <Text size={15} weight={500} lh={1.2} style={{ flex: '1 1 160px' }}>{name.get(r.promoter_id) || 'Removed'}</Text>
+              <div style={{ flex: '1 1 180px' }}><Text size={14} lh={1.2}>{r.via === 'phone' ? 'Their phone' : t?.name || 'Tablet (removed)'}</Text><Data size={11}>{r.via === 'phone' ? 'Phone' : 'Store tablet'}</Data></div>
+              <Text size={14} lh={1.3} style={{ flex: '1 1 200px' }}>{r.store_id ? storeName(r.store_id) : n ? `${far(n.m)} from ${storeName(n.t.store_id)}` : 'Store not known'}</Text>
+              {r.lat != null
+                ? <a href={`https://www.google.com/maps?q=${r.lat},${r.lng}`} target="_blank" rel="noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 4, color: C.ch, width: 120 }}><MapPin size={14} /><Data color={C.ch} size={11}>{r.accuracy_m ? `Map · ±${r.accuracy_m} m` : 'Map'}</Data></a>
+                : <Data size={11} style={{ width: 120 }}>No location</Data>}
+            </div>
+          );
+        })}
+        {rows && !list.length && <Text size={14} color={C.clay}>No sign-ins on this day.</Text>}
+      </div>
+      {unknown.length > 0 && <Text size={13} color={C.clay} lh={1.45}>{`Location not known yet for ${unknown.map((t) => t.name).join(', ')}. It’s saved the next time someone signs in on that tablet with location switched on. Until then, a phone at that store can’t be matched to it.`}</Text>}
+    </div>
   );
 }

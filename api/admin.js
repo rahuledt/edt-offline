@@ -8,6 +8,7 @@
 //   deleteDevice   { deviceId }                       → device forgets itself and shows a new code
 //   shopifySync    {}                                  → pull products from the Shopify store (+ ratings)
 //   syncReviews    {}                                  → ratings and featured reviews only
+import { mobileOf } from './_lib/promoter.js';
 import { db, handler, must, check, normalizeCode, broadcast, toDevice, randomKey, HttpError, staffEmail, pinHash, parseReviews } from './_lib/server.js';
 import { TV_DEFAULTS, TABLET_DEFAULTS } from '../src/lib/displayDefaults.js';
 
@@ -119,6 +120,14 @@ async function run(req, body, staff) {
       const pin = body.pin ? String(body.pin) : '';
       must(!pin || /^\d{4}$/.test(pin), 400, 'The PIN must be 4 digits');
       const fields = { name, phone: String(body.phone || '').replace(/[^\d+ ]/g, '').slice(0, 16) || null, store_id: body.storeId || null, shift_start: /^\d{2}:\d{2}$/.test(body.shiftStart || '') ? body.shiftStart : null, active: body.active !== false };
+      // They sign in with this number, so two people can't share it.
+      if (fields.phone) {
+        const mobile = mobileOf(fields.phone);
+        must(/^\d{10}$/.test(mobile), 400, 'Enter a 10-digit mobile number');
+        const others = check(await sb.from('promoters').select('id, name, phone').eq('active', true).not('phone', 'is', null), 'Promoters');
+        const same = others.find((o) => o.id !== body.id && mobileOf(o.phone) === mobile);
+        must(!same || !fields.active, 409, `${same?.name} already uses this mobile number`);
+      }
       const tv = Number(body.targetValue);
       fields.target_type = body.targetType === 'value' ? 'value' : 'units';
       fields.target_value = Number.isFinite(tv) && tv > 0 ? tv : null;

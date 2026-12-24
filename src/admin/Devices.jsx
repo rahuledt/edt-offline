@@ -7,6 +7,7 @@ import { withTvDefaults, withTabletDefaults } from '../lib/displayDefaults.js';
 import { PageHead, Field, Input, Select, Sheet, Status, Notice, Segmented, Empty } from './dui.jsx';
 import { adminApi, must, notifyDevices } from './api.js';
 import { uploadImage } from './images.js';
+import { storeNameOf, storeLine, chainsOf } from '../lib/stores.js';
 import SetupGuide from './SetupGuide.jsx';
 import { isLight, effectCount, defaultOrder } from '../lib/lights.js';
 
@@ -24,16 +25,30 @@ export default function Devices({ data, reload }) {
     const byStore = new Map(data.stores.map((s) => [s.id, { store: s, devices: [] }]));
     const none = { store: { id: null, name: 'No store' }, devices: [] };
     for (const d of data.devices) (byStore.get(d.store_id) || none).devices.push(d);
-    return [...byStore.values(), none].filter((g) => g.devices.length || g.store.id);
+    // Chains first, each with its locations; then standalone stores; then screens with no store.
+    const all = [...byStore.values()];
+    const out = chainsOf(data.stores).map((c) => ({ chain: c, items: all.filter((g) => g.store.chain === c).sort((a, b) => a.store.name.localeCompare(b.store.name)) }));
+    const alone = all.filter((g) => !g.store.chain);
+    if (alone.length) out.push({ chain: null, items: alone });
+    if (none.devices.length) out.push({ chain: null, none: true, items: [none] });
+    return out;
   }, [data.devices, data.stores]);
 
+  const renameChain = async (chain) => {
+    const next = window.prompt('Chain name', chain)?.trim();
+    if (!next || next === chain) return;
+    try {
+      for (const s of data.stores.filter((x) => x.chain === chain)) must(await supabase.from('stores').update({ chain: next, name: storeNameOf({ ...s, chain: next }) }).eq('id', s.id));
+      await reload(['stores']); say(`Renamed to ${next}`);
+    } catch (e) { say(e.message); }
+  };
   const cmd = async (d, type, extra = {}) => {
     try { await adminApi('command', { deviceId: d.id, cmd: { ...extra, type } }); say(`Sent to ${d.name}`); } catch (e) { say(e.message); }
   };
 
   return (
     <>
-      <PageHead eyebrow={`${data.devices.length} screens · ${data.stores.length} stores`} title="Stores & screens"
+      <PageHead eyebrow={`${data.devices.length} screens · ${data.stores.length} stores${chainsOf(data.stores).length ? ` · ${chainsOf(data.stores).length} chain${chainsOf(data.stores).length === 1 ? '' : 's'}` : ''}`} title="Stores & screens"
         actions={<><Btn kind="light" h={44} icon={<BookOpen size={16} />} onClick={() => setGuide(true)}>Setup guide</Btn><Btn kind="light" h={44} onClick={() => setStoreOpen({})}>Add store</Btn><Btn kind="dark" h={44} icon={<Plus size={16} />} onClick={() => setAdding(true)}>Add screen</Btn></>} />
       {flash && <Notice>{flash}</Notice>}
       {!data.stores.length && !data.devices.length && (
@@ -41,10 +56,20 @@ export default function Devices({ data, reload }) {
           Add each EDT store, then pair its TVs and tablets. Install the app from store.edtlife.com/app.apk — each screen shows a 6-letter code.
         </Empty>
       )}
-      {groups.map(({ store, devices }) => (
+      {groups.map((g) => (
+        <section key={g.chain || (g.none ? 'none' : 'alone')} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          {(g.chain || (!g.none && groups.length > 1)) && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14, borderBottom: `2px solid ${C.ch}`, paddingBottom: 10, flexWrap: 'wrap' }}>
+              <Text size={26} lh={1.1}>{g.chain || 'Standalone stores'}</Text>
+              <Data size={11} style={{ flex: 1 }}>{g.chain ? `${g.items.length} location${g.items.length === 1 ? '' : 's'} · ${g.items.reduce((n, x) => n + x.devices.length, 0)} screens` : ''}</Data>
+              {g.chain && <Btn kind="light" h={36} onClick={() => renameChain(g.chain)}>Rename</Btn>}
+              {g.chain && <Btn kind="light" h={36} icon={<Plus size={14} />} onClick={() => setStoreOpen({ chain: g.chain })}>Add location</Btn>}
+            </div>
+          )}
+          {g.items.map(({ store, devices }) => (
         <div key={store.id || 'none'}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-            <Eyebrow>{store.city ? `${store.name} · ${store.city}` : store.name}</Eyebrow>
+            <Eyebrow>{storeLine(store)}</Eyebrow>
             {store.id && <button type="button" onClick={() => setStoreOpen(store)} style={{ ...MONO, background: 'transparent', border: 0, color: C.clay, fontSize: 11, textTransform: 'uppercase', cursor: 'pointer' }}>Edit store</button>}
           </div>
           {devices.length === 0 && <Text size={14} color={C.clay} style={{ padding: '12px 0' }}>No screens here yet.</Text>}
@@ -66,10 +91,12 @@ export default function Devices({ data, reload }) {
             );
           })}
         </div>
+          ))}
+        </section>
       ))}
       {guide && <SetupGuide onClose={() => setGuide(false)} onAdd={() => { setGuide(false); setAdding(true); }} />}
       {adding && <AddDevice onGuide={() => { setAdding(false); setGuide(true); }} stores={data.stores} onClose={() => setAdding(false)} onDone={(dev) => { setAdding(false); reload(['devices']); say(`Paired ${dev.name}`); setEditing(dev.id); }} />}
-      {storeOpen && <StoreSheet store={storeOpen} onClose={() => setStoreOpen(null)} reload={reload} />}
+      {storeOpen && <StoreSheet store={storeOpen} stores={data.stores} onClose={() => setStoreOpen(null)} reload={reload} />}
       {editing && data.devices.find((x) => x.id === editing) && (
         <DeviceSheet device={data.devices.find((x) => x.id === editing)} data={data} reload={reload} onClose={() => setEditing(null)} cmd={cmd} />
       )}
@@ -77,13 +104,31 @@ export default function Devices({ data, reload }) {
   );
 }
 
-function StoreSheet({ store, onClose, reload }) {
-  const [name, setName] = useState(store.name || '');
+// A store is a location of a chain (Broadway → Bandra) or stands alone.
+const NEW_CHAIN = '+new';
+function StoreSheet({ store, stores, onClose, reload }) {
+  const chains = chainsOf(stores);
+  const [kind, setKind] = useState(store.id && !store.chain ? 'alone' : 'chain');
+  const [pick, setPick] = useState(store.chain || (chains.length ? chains[0] : NEW_CHAIN));
+  const [newChain, setNewChain] = useState('');
+  const [area, setArea] = useState(store.area || '');
   const [city, setCity] = useState(store.city || '');
+  const [name, setName] = useState(store.chain ? '' : store.name || '');
+  const [err, setErr] = useState('');
+  const typed = newChain.trim();
+  const chain = kind === 'alone' ? '' : pick === NEW_CHAIN ? (chains.find((c) => c.toLowerCase() === typed.toLowerCase()) || typed) : pick;
+  const full = storeNameOf({ chain, area, city, name });
+  const twin = stores.find((s) => s.id !== store.id && s.name.toLowerCase() === full.toLowerCase());
+  const ok = kind === 'alone' ? name.trim() : chain && (area.trim() || city.trim());
   const save = async () => {
-    if (store.id) must(await supabase.from('stores').update({ name, city }).eq('id', store.id));
-    else must(await supabase.from('stores').insert({ name, city }));
-    await reload(['stores']); onClose();
+    setErr('');
+    if (twin) { setErr(`There is already a store called ${twin.name}. Add the area or mall to tell them apart.`); return; }
+    const row = { name: full, chain: chain || null, area: chain ? area.trim() || null : null, city: city.trim() || null };
+    try {
+      if (store.id) must(await supabase.from('stores').update(row).eq('id', store.id));
+      else must(await supabase.from('stores').insert(row));
+      await reload(['stores']); onClose();
+    } catch (e) { setErr(e.message); }
   };
   const remove = async () => {
     if (!window.confirm(`Delete ${store.name}? Its screens stay paired, just without a store.`)) return;
@@ -91,10 +136,24 @@ function StoreSheet({ store, onClose, reload }) {
   };
   return (
     <Sheet title={store.id ? store.name : 'New store'} eyebrow="Store" onClose={onClose} width={520}
-      footer={<>{store.id && <Btn kind="light" onClick={remove}>Delete</Btn>}<Btn kind="dark" onClick={save} disabled={!name.trim()}>Save</Btn></>}>
+      footer={<>{store.id && <Btn kind="light" onClick={remove}>Delete</Btn>}<Btn kind="dark" onClick={save} disabled={!ok}>Save</Btn></>}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <Field label="Store name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Bandra" autoFocus /></Field>
+        <Segmented value={kind} onChange={setKind} options={[['chain', 'Part of a chain'], ['alone', 'Standalone store']]} />
+        {kind === 'chain' ? (
+          <>
+            <Field label="Chain">
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {chains.map((c) => <Chip key={c} on={pick === c} onClick={() => setPick(c)}>{c}</Chip>)}
+                <Chip on={pick === NEW_CHAIN} onClick={() => setPick(NEW_CHAIN)}>+ New chain</Chip>
+              </div>
+            </Field>
+            {pick === NEW_CHAIN && <Field label="New chain’s name"><Input value={newChain} onChange={(e) => setNewChain(e.target.value)} placeholder="Croma" autoFocus /></Field>}
+            <Field label="Location" hint="The area or mall. Leave it empty if the chain has one store in the city."><Input value={area} onChange={(e) => setArea(e.target.value)} placeholder="Juhu" /></Field>
+          </>
+        ) : <Field label="Store name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="EDT Studio" /></Field>}
         <Field label="City"><Input value={city} onChange={(e) => setCity(e.target.value)} placeholder="Mumbai" /></Field>
+        {ok && kind === 'chain' && <Text size={14} color={C.clay}>{'Shown everywhere as '}<b style={{ fontWeight: 500, color: C.ch }}>{full}</b></Text>}
+        {err && <Notice tone="error">{err}</Notice>}
       </div>
     </Sheet>
   );

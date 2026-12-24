@@ -13,16 +13,24 @@ const time = (iso) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric
 
 export default function Attendance({ api, onClose }) {
   const V = usePortrait();
-  const [people, setPeople] = useState(null);
   const [err, setErr] = useState('');
   const [who, setWho] = useState(null);
   const [pin, setPin] = useState('');
-  const [step, setStep] = useState('pick'); // pick | pin | checking | choose | photo | saving | report | home
+  const [phone, setPhone] = useState('');
+  const [step, setStep] = useState('login'); // login | checking | choose | photo | saving | report | home
   const [me, setMe] = useState(null);       // the promoter's dashboard data
+  const [moved, setMoved] = useState(false); // this sign-in moved them to this store
   const [done, setDone] = useState(null);   // the check-in/out just made
 
-  const load = useCallback(() => { api('team').then((r) => setPeople(r.people)).catch((e) => setErr(e.message)); }, [api]);
-  useEffect(load, [load]);
+  // Where this tablet is, looked up as soon as the sign-in opens and saved with it.
+  const place = useRef(null); const placed = useRef(null);
+  useEffect(() => {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition((g) => {
+      place.current = { lat: g.coords.latitude, lng: g.coords.longitude, accuracy: g.coords.accuracy };
+      placed.current?.();
+    }, () => {}, { enableHighAccuracy: true, timeout: 20000, maximumAge: 120000 });
+  }, []);
   const idleMs = step === 'report' || step === 'home' ? 240000 : 90000;
   useEffect(() => { // leave by itself if nobody touches it
     let t = setTimeout(onClose, idleMs);
@@ -35,11 +43,19 @@ export default function Attendance({ api, onClose }) {
 
   const call = useCallback((action, extra = {}) => api(action, { promoterId: who.id, pin, ...extra }), [api, who, pin]);
 
-  // PIN typed: check it and load their dashboard before anything else.
-  const checkPin = useCallback(async () => {
+  // Number and PIN typed: sign in and load their dashboard before anything else.
+  const signIn = useCallback(async () => {
     setStep('checking'); setErr('');
-    try { setMe(await api('me', { promoterId: who.id, pin })); setStep('choose'); } catch (e) { setErr(e.message); setPin(''); setStep('pin'); }
-  }, [api, who, pin]);
+    try {
+      const had = place.current;
+      const r = await api('promoterLogin', { phone, pin, ...(had || {}) });
+      setWho({ id: r.promoterId, name: r.me.promoter.name }); setMe(r.me); setMoved(Boolean(r.moved)); setStep('choose');
+      if (!had) { // location still being found: add it to this sign-in when it arrives
+        const send = () => { placed.current = null; api('promoterPlace', { promoterId: r.promoterId, pin, loginId: r.loginId, ...place.current }).catch(() => {}); };
+        if (place.current) send(); else placed.current = send;
+      }
+    } catch (e) { setErr(e.message); setPin(''); setStep('login'); }
+  }, [api, phone, pin]);
 
   const submit = async (blob, where) => {
     setStep('saving'); setErr('');
@@ -54,7 +70,7 @@ export default function Attendance({ api, onClose }) {
     setErr('');
     if (step === 'photo') setStep('choose');
     else if (step === 'report') setStep('home');
-    else { setStep('pick'); setPin(''); setMe(null); setDone(null); }
+    else { setStep('login'); setPhone(''); setPin(''); setWho(null); setMe(null); setDone(null); }
   };
   const first = who?.name.split(' ')[0];
   const isIn = me ? me.today.in : who?.in;
@@ -62,35 +78,19 @@ export default function Attendance({ api, onClose }) {
   return (
     <div className="edt-fade" style={{ position: 'absolute', inset: 0, zIndex: 55, background: C.ch, color: C.wh }}>
       <div style={{ position: 'absolute', left: 32, right: 32, top: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 2 }}>
-        {step === 'pick' || step === 'home' || step === 'done'
+        {step === 'login' || step === 'checking' || step === 'home' || step === 'done'
           ? <Eyebrow color={C.dune}>{step === 'home' ? `Team · ${who.name}${me?.promoter.store ? ` · ${me.promoter.store}` : ''}` : 'Team · check in / out'}</Eyebrow>
           : <button type="button" onClick={back} style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'transparent', border: 0, color: C.wh, cursor: 'pointer', height: 44 }}><ArrowLeft size={20} /><Data color={C.wh} size={12}>{step === 'report' ? 'Skip for now' : 'Back'}</Data></button>}
         <Btn kind="ondark" h={44} icon={<X size={16} />} onClick={onClose}>{step === 'home' ? 'Done' : 'Close'}</Btn>
       </div>
 
-      {step === 'pick' && (
-        <div style={{ position: 'absolute', left: 32, right: 32, top: 96, bottom: 32, display: 'flex', flexDirection: 'column', gap: 18 }}>
-          <Display size={52} color={C.wh}>Who’s this?</Display>
-          {err && <Text color={C.or}>{err}</Text>}
-          {people && !people.length && <Text color={C.dune}>No promoters set up for this store yet. Add them in the dashboard → Team.</Text>}
-          <div className="edt-scroll" style={{ display: 'grid', gridTemplateColumns: `repeat(${V ? 2 : 4}, minmax(0,1fr))`, gap: 12, alignContent: 'start' }}>
-            {(people || []).map((p) => (
-              <button key={p.id} type="button" className="edt-press" onClick={() => { setWho(p); setPin(''); setErr(''); setStep('pin'); }}
-                style={{ height: 120, padding: 18, textAlign: 'left', background: '#1E1E1C', border: `1px solid ${p.in ? C.lime : '#2E2E2B'}`, color: C.wh, cursor: 'pointer', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                <Text size={22} color={C.wh} lh={1.15}>{p.name}</Text>
-                <Data color={p.in ? C.lime : C.muteD} size={11}>{p.in ? `In since ${time(p.at)}` : p.at ? `Out at ${time(p.at)}` : 'Not in yet'}</Data>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {(step === 'pin' || step === 'checking') && who && <PinStep who={who} pin={pin} setPin={setPin} err={err} busy={step === 'checking'} onNext={checkPin} />}
+      {(step === 'login' || step === 'checking') && <SignIn phone={phone} setPhone={setPhone} pin={pin} setPin={setPin} err={err} setErr={setErr} busy={step === 'checking'} onNext={signIn} />}
 
       {step === 'choose' && me && (
         <div className="edt-in" style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 28 }}>
           <Display size={52} color={C.wh}>{`Hi ${first}.`}</Display>
           <Data color={C.dune} size={12}>{isIn ? `Checked in at ${time(me.today.firstIn)}` : me.today.lastOut ? `Checked out at ${time(me.today.lastOut)}` : 'Not checked in today'}</Data>
+          {me.promoter.store && <Text size={16} color={moved ? C.lime : C.dune}>{moved ? `You’re now at ${me.promoter.store}. Your manager can see the move.` : me.promoter.store}</Text>}
           <div style={{ display: 'flex', gap: 16, width: V ? 'calc(100% - 64px)' : 'auto' }}>
             <button type="button" className="edt-press" onClick={() => setStep('photo')} style={{ ...tile, ...(V ? { flex: '1 1 0', width: 'auto', minWidth: 0 } : null), background: isIn ? C.wh : C.lime, color: C.ch }}>
               {isIn ? <LogOut size={30} /> : <LogIn size={30} />}
@@ -126,17 +126,36 @@ export default function Attendance({ api, onClose }) {
 }
 const tile = { width: 320, height: 200, padding: 24, border: 0, cursor: 'pointer', textAlign: 'left', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' };
 
-function PinStep({ who, pin, setPin, err, busy, onNext }) {
-  useEffect(() => { if (pin.length === 4 && !busy) onNext(); }, [pin]); // eslint-disable-line react-hooks/exhaustive-deps
-  const V = usePortrait(); // upright: keys under the name
-  const key = (k) => setPin((x) => (k === 'del' ? x.slice(0, -1) : (x + k).slice(0, 4)));
+// Mobile number, then PIN, on one keypad. Ten digits jump to the PIN; four digits sign in.
+function SignIn({ phone, setPhone, pin, setPin, err, setErr, busy, onNext }) {
+  const V = usePortrait(); // upright: keys under the fields
+  const [at, setAt] = useState('phone');
+  useEffect(() => { if (pin.length === 4 && phone.length === 10 && !busy) onNext(); }, [pin]); // eslint-disable-line react-hooks/exhaustive-deps
+  const key = (k) => {
+    if (busy) return;
+    setErr('');
+    if (at === 'phone') {
+      const v = k === 'del' ? phone.slice(0, -1) : (phone + k).slice(0, 10);
+      setPhone(v); if (v.length === 10) setAt('pin');
+    } else if (k === 'del' && !pin) setAt('phone');
+    else setPin(k === 'del' ? pin.slice(0, -1) : (pin + k).slice(0, 4));
+  };
+  const box = (on) => ({ ...SANS, height: 68, padding: '0 18px', display: 'flex', alignItems: 'center', gap: 12, background: '#1E1E1C', border: `2px solid ${on ? C.lime : '#2E2E2B'}`, color: C.wh, cursor: 'pointer', textAlign: 'left', width: '100%', boxSizing: 'border-box' });
   return (
-    <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: V ? 'column' : 'row', gap: V ? 48 : 96 }}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16, width: V ? 368 : 360 }}>
-        <Eyebrow color={C.dune}>Team</Eyebrow>
-        <Display size={48} color={C.wh}>{`Hi ${who.name.split(' ')[0]}.`}<br />Your PIN.</Display>
-        <div style={{ display: 'flex', gap: 14, margin: '10px 0' }}>{[0, 1, 2, 3].map((i) => <span key={i} style={{ width: 18, height: 18, borderRadius: '50%', background: i < pin.length ? C.wh : 'transparent', border: `1.5px solid ${C.dune}` }} />)}</div>
-        <Data color={err ? C.or : C.muteD} size={12}>{busy ? 'Checking…' : err || 'The 4-digit PIN your manager gave you'}</Data>
+    <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: V ? 'column' : 'row', gap: V ? 32 : 72, paddingTop: 40, boxSizing: 'border-box' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14, width: 368 }}>
+        <Display size={48} color={C.wh}>Sign in.</Display>
+        <Text size={15} color={C.dune} lh={1.4}>Your mobile number and 4-digit PIN. The store, this tablet and its location are saved with your sign-in.</Text>
+        <Data color={C.dune} size={11}>Mobile number</Data>
+        <button type="button" aria-label="Mobile number" onClick={() => setAt('phone')} style={box(at === 'phone')}>
+          <span style={{ fontSize: 20, color: C.dune }}>+91</span>
+          <span style={{ fontSize: 28, fontWeight: 300, letterSpacing: '0.02em', color: phone ? C.wh : '#5A5A54' }}>{phone ? `${phone.slice(0, 5)} ${phone.slice(5)}` : '00000 00000'}</span>
+        </button>
+        <Data color={C.dune} size={11}>PIN</Data>
+        <button type="button" aria-label="PIN" onClick={() => setAt('pin')} style={box(at === 'pin')}>
+          {[0, 1, 2, 3].map((i) => <span key={i} style={{ width: 18, height: 18, borderRadius: '50%', background: i < pin.length ? C.wh : 'transparent', border: `1.5px solid ${C.dune}` }} />)}
+        </button>
+        <Text size={15} color={err ? C.or : C.dune} lh={1.35} style={{ minHeight: 40 }}>{busy ? 'Signing in…' : err || (at === 'phone' ? 'Type your mobile number' : 'Now your PIN')}</Text>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: V ? 'repeat(3, 116px)' : 'repeat(3, 96px)', gap: 10 }}>
         {['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'].map((k) => (k === '' ? <span key="x" /> : (

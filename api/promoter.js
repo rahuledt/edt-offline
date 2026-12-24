@@ -2,7 +2,7 @@
 // For stores without a tablet, or when the tablet is busy: the promoter signs in
 // with their mobile number and the same 4-digit PIN they use on the tablet.
 // POST { action, token?, ... }
-//   login    { phone, pin }              → { token, me }
+//   login    { phone, pin, lat?, lng? }  → { token, me } (saves the sign-in and where the phone was)
 //   me       { month? }                  → their dashboard (sales, target, attendance, leave)
 //   catalog                               → products, videos and offers to show customers
 //   attend   { imageBase64, lat, lng }   → check in / out with a selfie (location required)
@@ -11,7 +11,7 @@
 //   lead     { productId, name, phone }  → "send to customer": saves the lead, WhatsApps the link
 import crypto from 'node:crypto';
 import { db, handler, must, check, sha256, randomKey, loadCatalog, loadOffers, APP_ORIGIN, HttpError, goSig } from './_lib/server.js';
-import { checkPin, dashboard, reportFor, leaveFor, lateFor } from './_lib/promoter.js';
+import { findByMobile, mobileOf, geo, storeNear, moveTo, logLogin, dashboard, reportFor, leaveFor, lateFor } from './_lib/promoter.js';
 import { sendProductLink, whatsappReady } from './_lib/whatsapp.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -20,7 +20,6 @@ const KEY = () => sha256(`edt-promoter-session:${process.env.SUPABASE_SERVICE_RO
 // A new PIN (or switching the promoter off) signs the phone out, because the PIN hash is part of the signature.
 const sign = (p, exp) => crypto.createHmac('sha256', KEY()).update(`${p.id}:${exp}:${p.pin_hash}`).digest('hex').slice(0, 40);
 const tokenFor = (p) => { const exp = Date.now() + SESSION_DAYS * 864e5; return `${p.id}.${exp}.${sign(p, exp)}`; };
-const mobileOf = (v) => String(v || '').replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
 
 async function session(token) {
   const [id, exp, sig] = String(token || '').split('.');
@@ -52,16 +51,11 @@ export default handler(async (req, body) => {
   }
 });
 
-async function login({ phone, pin }) {
-  const mobile = mobileOf(phone);
-  must(/^\d{10}$/.test(mobile), 400, 'Enter your 10-digit mobile number');
-  must(/^\d{4}$/.test(String(pin || '')), 400, 'Enter your 4-digit PIN');
-  const rows = check(await db().from('promoters').select('*').eq('active', true).not('phone', 'is', null), 'Promoters');
-  const found = rows.filter((r) => mobileOf(r.phone) === mobile);
-  must(found.length > 0, 404, 'This number isn’t set up — ask your manager to add it in the dashboard');
-  must(found.length === 1, 409, 'Two promoters share this number — ask your manager to fix it');
-  const p = found[0];
-  await checkPin(p, pin);
+async function login(body) {
+  const p = await findByMobile(body.phone, body.pin);
+  const where = geo(body); const near = await storeNear(where);
+  await logLogin(p, { storeId: near, deviceId: null, via: 'phone', where });
+  await moveTo(p, near, 'Signed in on their phone at the store');
   return { token: tokenFor(p), me: await dashboard(p, asDevice(p), null) };
 }
 
@@ -97,6 +91,9 @@ async function attend(p, { imageBase64, mime, lat, lng, accuracy }) {
   const up = await sb.storage.from('attendance').upload(path, Buffer.from(imageBase64, 'base64'), { contentType: ext === 'webp' ? 'image/webp' : 'image/jpeg' });
   if (up.error) throw new HttpError(500, `Photo: ${up.error.message}`);
   const acc = Number(accuracy);
+  // Checked in at another store: they work there now.
+  const near = await storeNear(geo({ lat, lng, accuracy }));
+  await moveTo(p, near, 'Checked in on their phone at the store');
   const row = check(await sb.from('attendance').insert({
     promoter_id: p.id, store_id: p.store_id || null, device_id: null, kind, photo_path: path,
     lat: a, lng: b, accuracy_m: Number.isFinite(acc) ? Math.min(100000, Math.round(acc)) : null,
