@@ -86,6 +86,7 @@ const WAVES = {
   curly: 'M14 8c10 4-10 8 0 12s-10 8 0 12-10 8 0 12-10 8 0 12M34 8c10 4-10 8 0 12s-10 8 0 12-10 8 0 12-10 8 0 12',
 };
 function Question({ q, index, value, onPick, onBack }) {
+  const V = usePortrait(); // upright: answers are full-width rows that fill the screen
   return (
     <div style={{ position: 'absolute', inset: 0 }}>
       <TopBar showTv={false} left={<Back label="Back" onClick={onBack} />} right={<Data size={11}>SUKI Care-Dry test</Data>} />
@@ -97,17 +98,17 @@ function Question({ q, index, value, onPick, onBack }) {
         <Display size={52}>{q.title}</Display>
         {q.hint && <Text size={18} color={C.clay}>{q.hint}</Text>}
       </div>
-      <div key={`${q.id}-o`} style={{ position: 'absolute', left: 32, right: 32, bottom: 48, display: 'flex', gap: 16 }}>
+      <div key={`${q.id}-o`} style={V ? { position: 'absolute', left: 32, right: 32, top: 330, bottom: 32, display: 'flex', flexDirection: 'column', gap: 12 } : { position: 'absolute', left: 32, right: 32, bottom: 48, display: 'flex', gap: 16 }}>
         {q.options.map(([v, l], k) => {
           const on = value === v;
           return (
             <button key={v} type="button" onClick={() => onPick(v)} className="edt-press edt-in"
-              style={{ animationDelay: `${k * 60}ms`, flex: 1, height: 300, border: `1px solid ${on ? C.ch : C.line}`, background: on ? C.ch : C.wh, color: on ? C.wh : C.ch, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', alignItems: 'flex-start', padding: 24, cursor: 'pointer', textAlign: 'left' }}>
+              style={{ animationDelay: `${k * 60}ms`, ...(V ? { flex: '1 1 0', minHeight: 0, maxHeight: 240, flexDirection: 'row', alignItems: 'center', gap: 28, padding: '0 28px' } : { flex: 1, height: 300, flexDirection: 'column', alignItems: 'flex-start', padding: 24 }), border: `1px solid ${on ? C.ch : C.line}`, background: on ? C.ch : C.wh, color: on ? C.wh : C.ch, display: 'flex', justifyContent: 'space-between', cursor: 'pointer', textAlign: 'left' }}>
               {q.id === 'type'
                 ? <svg width="48" height="64" viewBox="0 0 48 64" fill="none" stroke={on ? C.lime : C.ch} strokeWidth="2" aria-hidden><path d={WAVES[v]} /></svg>
                 : <Data color={on ? C.lime : C.clay} size={13}>{String.fromCharCode(65 + k)}</Data>}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-                <span style={{ ...SANS, fontWeight: 300, fontSize: l.length > 12 ? 30 : 40, letterSpacing: '-0.04em', lineHeight: 1 }}>{l}</span>
+                <span style={{ ...SANS, fontWeight: 300, fontSize: !V && l.length > 12 ? 30 : 40, letterSpacing: '-0.04em', lineHeight: 1 }}>{l}</span>
                 {on && <Check size={26} color={C.lime} />}
               </div>
             </button>
@@ -121,8 +122,10 @@ function Question({ q, index, value, onPick, onBack }) {
 // ---------- T09 scope capture ----------
 function Scope({ shots, setShots, onBack, onDone, say }) {
   const V = usePortrait(); // upright: camera circle on top, steps and buttons below
-  const CX = V ? 'calc(50% - 300px)' : 48; // circle left
-  const SZ = V ? 600 : 620;
+  // The circle takes whatever height the steps and buttons leave, so Capture is always on screen.
+  const SZ = V ? Math.max(260, Math.min(window.innerWidth - 80, window.innerHeight - 600, 720)) : Math.min(620, window.innerHeight - 140);
+  const CX = V ? `calc(50% - ${SZ / 2}px)` : 48; // circle left
+  const TOP = V ? 84 : 100;
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const failedRef = useRef(new Set());
@@ -235,33 +238,35 @@ function Scope({ shots, setShots, onBack, onDone, say }) {
     <div style={{ position: 'absolute', inset: 0, background: C.ch }}>
       <TopBar dark showTv={false} left={<Back dark label="Questions" onClick={onBack} />}
         right={<Data color={isScope ? C.lime : C.dune} size={11}>{usbNote || (ready ? (isScope ? 'Scope connected' : 'Using a tablet camera') : 'Starting camera…')}</Data>} />
-      <div style={{ position: 'absolute', left: CX, top: 100, width: SZ, height: SZ, borderRadius: '50%', overflow: 'hidden', background: '#000' }}>
+      <div style={{ position: 'absolute', left: CX, top: TOP, width: SZ, height: SZ, borderRadius: '50%', overflow: 'hidden', background: '#000' }}>
         <video ref={videoRef} playsInline muted style={{ width: '100%', height: '100%', objectFit: 'cover', display: usbOn ? 'none' : 'block' }} />
         {usbOn && <img ref={imgRef} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />}
         {done && shots[ZONES.length - 1] && <img src={shots[ZONES.length - 1].preview} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />}
         {flash && <div style={{ position: 'absolute', inset: 0, background: C.wh, opacity: 0.8 }} />}
         {err && <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 60, textAlign: 'center' }}><Text color={C.wh} size={16}>{err}</Text></div>}
       </div>
-      <div style={{ position: 'absolute', left: CX, top: 100, width: SZ, height: SZ, borderRadius: '50%', boxShadow: 'inset 0 0 0 1px rgba(219,232,40,.6)', pointerEvents: 'none' }} />
-      <div style={{ position: 'absolute', left: V ? 'calc(50% - 10px)' : 348, top: 100 + SZ / 2 - 10, width: 20, height: 20, border: `1.5px solid ${C.lime}`, pointerEvents: 'none' }} />
-      <div style={{ position: 'absolute', left: V ? 'calc(50% - 284px)' : 64, top: 116 }}><Bar bg={C.ch} fg={C.lime} h={24}>{ready ? 'Live' : '…'}</Bar></div>
+      <div style={{ position: 'absolute', left: CX, top: TOP, width: SZ, height: SZ, borderRadius: '50%', boxShadow: 'inset 0 0 0 1px rgba(219,232,40,.6)', pointerEvents: 'none' }} />
+      <div style={{ position: 'absolute', left: V ? 'calc(50% - 10px)' : 48 + SZ / 2 - 10, top: TOP + SZ / 2 - 10, width: 20, height: 20, border: `1.5px solid ${C.lime}`, pointerEvents: 'none' }} />
+      <div style={{ position: 'absolute', left: V ? 32 : 64, top: TOP + 16 }}><Bar bg={C.ch} fg={C.lime} h={24}>{ready ? 'Live' : '…'}</Bar></div>
 
-      <div style={{ position: 'absolute', left: V ? 48 : 724, right: 48, top: V ? 100 + SZ + 32 : 100, bottom: 36, display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div style={{ position: 'absolute', left: V ? 32 : SZ + 104, right: V ? 32 : 48, top: V ? TOP + SZ + 24 : 100, bottom: V ? 24 : 36, display: 'flex', flexDirection: 'column', gap: V ? 14 : 16 }}>
         <Eyebrow color={C.lime}>{done ? 'All three close-ups' : `Close-up ${zi + 1} of ${ZONES.length}`}</Eyebrow>
         <Display size={56} color={C.wh}>{done ? 'Ready.' : zone.title}</Display>
         <Text size={17} color={C.dune} lh={1.45}>{done ? 'Check the close-ups below, retake any, then read them.' : `${zone.how} Hold still, then capture.`}</Text>
-        <div style={{ borderBottom: `1px solid ${C.lineD}` }}>
+        <div style={V ? { display: 'flex', gap: 8, flex: 'none' } : { borderBottom: `1px solid ${C.lineD}` }}>
           {ZONES.map((z, k) => {
             const shot = shots[k];
             const now = k === zi && !done;
             return (
-              <div key={z.id} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '10px 0', borderTop: `1px solid ${C.lineD}` }}>
+              <div key={z.id} style={V ? { flex: '1 1 0', minWidth: 0, display: 'grid', gridTemplateColumns: '48px 1fr', columnGap: 10, alignItems: 'center', height: 76, padding: '0 12px', border: `1px solid ${now ? C.lime : C.lineD}` } : { display: 'flex', alignItems: 'center', gap: 14, padding: '10px 0', borderTop: `1px solid ${C.lineD}` }}>
                 {shot ? <img src={shot.preview} alt="" style={{ width: 40, height: 40, borderRadius: '50%', objectFit: 'cover' }} /> : <span style={{ width: 40, height: 40, borderRadius: '50%', border: `1px solid ${now ? C.lime : '#4A4A45'}`, flex: 'none' }} />}
+                <div style={V ? { minWidth: 0 } : { display: 'contents' }}>
                 <Text size={17} color={shot || now ? C.wh : C.muteD} lh={1.2}>{z.title}</Text>
-                <span style={{ marginLeft: 'auto' }}>
-                  {shot ? <button type="button" onClick={() => setShots((s) => s.slice(0, k))} style={{ ...MONO, background: 'transparent', border: 0, color: C.dune, fontSize: 11, textTransform: 'uppercase', cursor: 'pointer' }}>Retake</button>
+                <span style={{ marginLeft: V ? 0 : 'auto' }}>
+                  {shot ? <button type="button" onClick={() => setShots((s) => s.slice(0, k))} style={{ ...MONO, background: 'transparent', border: 0, color: C.wh, fontSize: 12, minHeight: V ? 30 : 40, padding: V ? 0 : '0 8px', textDecoration: 'underline', textTransform: 'uppercase', cursor: 'pointer' }}>Retake</button>
                     : <Data color={now ? C.lime : C.muteD} size={11}>{now ? 'Now' : 'Next'}</Data>}
                 </span>
+                </div>
               </div>
             );
           })}
@@ -280,7 +285,7 @@ function Scope({ shots, setShots, onBack, onDone, say }) {
             : <Btn kind="lime" h={64} style={{ width: '100%' }} icon={<Camera size={20} />} onClick={capture} disabled={!ready}>Capture</Btn>}
           {!done && shots.length >= 1 && <Btn kind="ondark" h={44} onClick={onDone}>{`Continue with ${shots.length} close-up${shots.length > 1 ? 's' : ''}`}</Btn>}
           {!ready && !err && <Btn kind="ondark" h={44} icon={<RefreshCw size={16} />} onClick={() => (usbOn ? native.scopeConnect?.() : start(camId))}>Retry camera</Btn>}
-          {!ready && dbg && <Data color={C.muteD} size={10}>{dbg}</Data>}
+          {!ready && dbg && <Data color={C.muteD} size={11}>{dbg}</Data>}
         </div>
       </div>
     </div>
@@ -297,10 +302,10 @@ function Analysing({ shots }) {
     <div style={{ position: 'absolute', inset: 0, background: C.star }}>
       <Halftone color={C.lime} style={{ left: -120, top: -60, width: 820, height: 920 }} />
       <TopBar showTv={false} />
-      <div style={{ position: 'absolute', left: 96, top: 250, display: 'flex', gap: 24 }}>
+      <div style={V ? { position: 'absolute', left: 32, right: 32, top: 150, display: 'flex', justifyContent: 'space-around' } : { position: 'absolute', left: 96, top: 250, display: 'flex', gap: 24 }}>
         {shots.map((s, i) => (
           <div key={s.zone} style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center' }}>
-            <div style={{ width: 128, height: 128, borderRadius: '50%', overflow: 'hidden', animation: `edt-pulse 2.4s ${i * 0.3}s ease-in-out infinite` }}><img src={s.preview} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /></div>
+            <div style={{ width: V ? 176 : 128, height: V ? 176 : 128, borderRadius: '50%', overflow: 'hidden', animation: `edt-pulse 2.4s ${i * 0.3}s ease-in-out infinite` }}><img src={s.preview} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /></div>
             <Data color={C.ch} size={11}>{s.zone}</Data>
           </div>
         ))}
@@ -396,14 +401,18 @@ function TakeHome({ result, say, onDone, onBack }) {
   return (
     <div style={{ position: 'absolute', inset: 0 }} onPointerDown={touch}>
       <TopBar showTv={false} left={<Back label="Your routine" onClick={onBack} />} />
-      <div className="edt-in" style={{ position: 'absolute', left: 32, top: 104, width: V ? 'auto' : 520, right: V ? 32 : 'auto', display: 'flex', flexDirection: 'column', gap: 18 }}>
-        <Eyebrow>Take it home</Eyebrow>
-        <Display size={54}>Scan to keep<br />your routine.</Display>
-        <Text size={17} color={C.clay} lh={1.45}>Opens on your phone — routine, readings and SUKI settings. Nothing to install.</Text>
-        {result?.url ? <QR url={result.url} size={250} style={{ border: `1px solid ${C.line}`, padding: 8 }} /> : <Text color={C.clay}>The QR code needs the internet — ask our team to note your routine.</Text>}
+      <div className="edt-in" style={{ position: 'absolute', left: 32, top: V ? 88 : 104, width: V ? 'auto' : 520, right: V ? 32 : 'auto', display: 'flex', flexDirection: V ? 'row' : 'column', alignItems: V ? 'center' : undefined, gap: V ? 28 : 18 }}>
+        {V && result?.url && <QR url={result.url} size={V ? 270 : 250} style={{ border: `1px solid ${C.line}`, padding: 8, flex: 'none' }} />}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: V ? 14 : 18, minWidth: 0 }}>
+          <Eyebrow>Take it home</Eyebrow>
+          <Display size={V ? 46 : 54}>Scan to keep<br />your routine.</Display>
+          <Text size={17} color={C.clay} lh={1.45}>Opens on your phone — routine, readings and SUKI settings. Nothing to install.</Text>
+          {!result?.url && <Text color={C.clay}>The QR code needs the internet — ask our team to note your routine.</Text>}
+        </div>
+        {!V && result?.url && <QR url={result.url} size={250} style={{ border: `1px solid ${C.line}`, padding: 8 }} />}
       </div>
       {result?.id && (
-        <div style={{ position: 'absolute', right: 32, top: V ? 640 : 104, width: V ? 'auto' : 540, left: V ? 32 : 'auto', background: C.star, padding: 28, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ position: 'absolute', right: 32, top: V ? 408 : 104, width: V ? 'auto' : 540, left: V ? 32 : 'auto', background: C.star, padding: 28, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 16 }}>
           {sent ? (
             <>
               <Eyebrow color={C.ch}>Done</Eyebrow>

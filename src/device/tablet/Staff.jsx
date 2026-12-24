@@ -6,6 +6,7 @@ import { Delete, Lock, Pause, Play, SkipBack, SkipForward, Shuffle, Film, Check,
 import { C, MONO, SANS, Eyebrow, Data, Display, Text, Btn, Chip, Toggle } from '../../ui/kit.jsx';
 import { withTabletDefaults, featureActive } from '../../lib/displayDefaults.js';
 import { clearIdentity } from '../../lib/deviceApi.js';
+import { usePortrait } from './chrome.jsx';
 import { useAppUpdate } from '../appUpdate.js';
 
 export default function StaffPanel({ bundle, api, onClose, refresh, say }) {
@@ -23,17 +24,18 @@ export function PinPad({ api, onOk, onCancel }) {
     setBusy(true);
     api('staff', { pin: v, op: 'verify' }).then(() => onOk(v)).catch((e) => { setErr(e.status === 403 ? 'Wrong PIN' : e.message); setV(''); }).finally(() => setBusy(false));
   }, [v, api, onOk]);
+  const V = usePortrait(); // upright: keys under the name
   const key = (k) => { setErr(''); setV((x) => (k === 'del' ? x.slice(0, -1) : (x + k).slice(0, 4))); };
   return (
-    <div className="edt-fade" style={{ position: 'absolute', inset: 0, zIndex: 50, background: C.ch, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 96 }}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16, width: 340 }}>
+    <div className="edt-fade" style={{ position: 'absolute', inset: 0, zIndex: 50, background: C.ch, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: V ? 'column' : 'row', gap: V ? 48 : 96 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16, width: V ? 368 : 340 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Lock size={18} color={C.lime} /><Eyebrow color={C.lime}>Staff only</Eyebrow></div>
         <Display size={48} color={C.wh}>Enter PIN.</Display>
         <div style={{ display: 'flex', gap: 14, margin: '10px 0' }}>{[0, 1, 2, 3].map((i) => <span key={i} style={{ width: 18, height: 18, borderRadius: '50%', background: i < v.length ? C.wh : 'transparent', border: `1.5px solid ${C.dune}` }} />)}</div>
         <Data color={err ? C.or : C.muteD} size={12}>{busy ? 'Checking…' : err || 'Ask your store manager for the PIN'}</Data>
         <Btn kind="ondark" h={44} style={{ width: 140 }} onClick={onCancel}>Cancel</Btn>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 96px)', gap: 10 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: V ? 'repeat(3, 116px)' : 'repeat(3, 96px)', gap: 10 }}>
         {['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'].map((k) => (k === '' ? <span key="x" /> : (
           <button key={k} type="button" onClick={() => key(k)} className="edt-press" aria-label={k === 'del' ? 'Delete' : k}
             style={{ ...SANS, height: 96, background: '#1E1E1C', border: 0, color: C.wh, fontSize: 36, fontWeight: 300, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -92,7 +94,7 @@ function Panel({ bundle, api, pin, onClose, refresh, say }) {
           <Display size={38} color={C.wh}>{d?.store?.name ? `${d.store.name} ·` : ''}<br />{d?.name}</Display>
           <Data color={C.dune} size={11}>{[tv ? `Linked to ${tv.name}` : 'No TV linked', `App ${update.current || 'web'}`].join(' · ')}</Data>
           <div style={{ borderBottom: `1px solid ${C.lineD}`, marginTop: 8 }}>
-            {[['Products', config.modules.products], ['Watch', config.modules.watch], ['Hair test', config.modules.hair], ['Anime portrait', config.modules.booth]].map(([n, on]) => (
+            {[['Products', config.modules.products], ['Watch', config.modules.watch], ['Hair test', config.modules.hair], ['Heat test', config.modules.heat], ['Anime portrait', config.modules.booth]].map(([n, on]) => (
               <div key={n} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderTop: `1px solid ${C.lineD}` }}><Text size={15} color={C.wh} lh={1.2}>{n}</Text><Toggle dark on={on} label={n} /></div>
             ))}
           </div>

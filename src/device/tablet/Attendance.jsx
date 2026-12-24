@@ -6,11 +6,13 @@ import { ArrowLeft, Camera, Check, Delete, LayoutDashboard, LogIn, LogOut, X } f
 import { C, SANS, Eyebrow, Data, Display, Text, Btn } from '../../ui/kit.jsx';
 import { blobToBase64 } from '../../lib/deviceApi.js';
 import { canvasToWebp } from '../../lib/webp.js';
+import { usePortrait } from './chrome.jsx';
 import PromoterHome, { DayReport } from './PromoterHome.jsx';
 
 const time = (iso) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
 
 export default function Attendance({ api, onClose }) {
+  const V = usePortrait();
   const [people, setPeople] = useState(null);
   const [err, setErr] = useState('');
   const [who, setWho] = useState(null);
@@ -71,7 +73,7 @@ export default function Attendance({ api, onClose }) {
           <Display size={52} color={C.wh}>Who’s this?</Display>
           {err && <Text color={C.or}>{err}</Text>}
           {people && !people.length && <Text color={C.dune}>No promoters set up for this store yet. Add them in the dashboard → Team.</Text>}
-          <div className="edt-scroll" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0,1fr))', gap: 12, alignContent: 'start' }}>
+          <div className="edt-scroll" style={{ display: 'grid', gridTemplateColumns: `repeat(${V ? 2 : 4}, minmax(0,1fr))`, gap: 12, alignContent: 'start' }}>
             {(people || []).map((p) => (
               <button key={p.id} type="button" className="edt-press" onClick={() => { setWho(p); setPin(''); setErr(''); setStep('pin'); }}
                 style={{ height: 120, padding: 18, textAlign: 'left', background: '#1E1E1C', border: `1px solid ${p.in ? C.lime : '#2E2E2B'}`, color: C.wh, cursor: 'pointer', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
@@ -89,12 +91,12 @@ export default function Attendance({ api, onClose }) {
         <div className="edt-in" style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 28 }}>
           <Display size={52} color={C.wh}>{`Hi ${first}.`}</Display>
           <Data color={C.dune} size={12}>{isIn ? `Checked in at ${time(me.today.firstIn)}` : me.today.lastOut ? `Checked out at ${time(me.today.lastOut)}` : 'Not checked in today'}</Data>
-          <div style={{ display: 'flex', gap: 16 }}>
-            <button type="button" className="edt-press" onClick={() => setStep('photo')} style={{ ...tile, background: isIn ? C.wh : C.lime, color: C.ch }}>
+          <div style={{ display: 'flex', gap: 16, width: V ? 'calc(100% - 64px)' : 'auto' }}>
+            <button type="button" className="edt-press" onClick={() => setStep('photo')} style={{ ...tile, ...(V ? { flex: '1 1 0', width: 'auto', minWidth: 0 } : null), background: isIn ? C.wh : C.lime, color: C.ch }}>
               {isIn ? <LogOut size={30} /> : <LogIn size={30} />}
               <div><Text size={26} lh={1.1}>{isIn ? 'Check out' : 'Check in'}</Text><Data color={C.clay} size={11}>{isIn ? 'Photo, then today’s sales' : 'Quick photo'}</Data></div>
             </button>
-            <button type="button" className="edt-press" onClick={() => { setDone(null); setStep('home'); }} style={{ ...tile, background: '#1E1E1C', color: C.wh, border: '1px solid #2E2E2B' }}>
+            <button type="button" className="edt-press" onClick={() => { setDone(null); setStep('home'); }} style={{ ...tile, ...(V ? { flex: '1 1 0', width: 'auto', minWidth: 0 } : null), background: '#1E1E1C', color: C.wh, border: '1px solid #2E2E2B' }}>
               <LayoutDashboard size={30} />
               <div><Text size={26} color={C.wh} lh={1.1}>My dashboard</Text><Data color={C.muteD} size={11}>Sales · attendance · time off</Data></div>
             </button>
@@ -126,16 +128,17 @@ const tile = { width: 320, height: 200, padding: 24, border: 0, cursor: 'pointer
 
 function PinStep({ who, pin, setPin, err, busy, onNext }) {
   useEffect(() => { if (pin.length === 4 && !busy) onNext(); }, [pin]); // eslint-disable-line react-hooks/exhaustive-deps
+  const V = usePortrait(); // upright: keys under the name
   const key = (k) => setPin((x) => (k === 'del' ? x.slice(0, -1) : (x + k).slice(0, 4)));
   return (
-    <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 96 }}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16, width: 360 }}>
+    <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: V ? 'column' : 'row', gap: V ? 48 : 96 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16, width: V ? 368 : 360 }}>
         <Eyebrow color={C.dune}>Team</Eyebrow>
         <Display size={48} color={C.wh}>{`Hi ${who.name.split(' ')[0]}.`}<br />Your PIN.</Display>
         <div style={{ display: 'flex', gap: 14, margin: '10px 0' }}>{[0, 1, 2, 3].map((i) => <span key={i} style={{ width: 18, height: 18, borderRadius: '50%', background: i < pin.length ? C.wh : 'transparent', border: `1.5px solid ${C.dune}` }} />)}</div>
         <Data color={err ? C.or : C.muteD} size={12}>{busy ? 'Checking…' : err || 'The 4-digit PIN your manager gave you'}</Data>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 96px)', gap: 10 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: V ? 'repeat(3, 116px)' : 'repeat(3, 96px)', gap: 10 }}>
         {['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'].map((k) => (k === '' ? <span key="x" /> : (
           <button key={k} type="button" onClick={() => key(k)} className="edt-press" aria-label={k === 'del' ? 'Delete' : k}
             style={{ ...SANS, height: 96, background: '#1E1E1C', border: 0, color: C.wh, fontSize: 36, fontWeight: 300, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -150,6 +153,8 @@ function PinStep({ who, pin, setPin, err, busy, onNext }) {
 function Selfie({ who, saving, err, onShot }) {
   const ref = useRef(null);
   const stream = useRef(null);
+  const V = usePortrait(); // upright: photo on top, button under it
+  const SZ = V ? Math.max(260, Math.min(window.innerWidth - 96, window.innerHeight - 480)) : 520;
   const [camErr, setCamErr] = useState('');
   const [count, setCount] = useState(null);
   // Where the tablet is, saved with the photo (best effort; the check-in still works without it).
@@ -181,11 +186,11 @@ function Selfie({ who, saving, err, onShot }) {
     canvasToWebp(c, 0.8).then((b) => onShot(b, where.current));
   };
   return (
-    <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 64 }}>
-      <div style={{ width: 520, height: 520, position: 'relative', overflow: 'hidden', borderRadius: '50%', background: '#000' }}>
+    <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: V ? 'column' : 'row', paddingTop: V ? 56 : 0, boxSizing: 'border-box', gap: V ? 32 : 64 }}>
+      <div style={{ width: SZ, height: SZ, flex: 'none', position: 'relative', overflow: 'hidden', borderRadius: '50%', background: '#000' }}>
         <video ref={ref} playsInline muted style={{ width: '100%', height: '100%', objectFit: 'cover', transform: 'scaleX(-1)' }} />
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16, width: 380 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16, width: V ? 'calc(100% - 96px)' : 380 }}>
         <Eyebrow color={C.dune}>{who.in ? 'Checking out' : 'Checking in'}</Eyebrow>
         <Display size={46} color={C.wh}>A quick photo.</Display>
         <Text size={15} color={C.dune} lh={1.45}>Look at the camera. The photo, time and this tablet’s location are saved for your attendance record.</Text>

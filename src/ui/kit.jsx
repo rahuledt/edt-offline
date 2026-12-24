@@ -82,7 +82,7 @@ export function Btn({ children, kind = 'dark', h = 52, icon = null, onClick, dis
   return (
     <button type={type} onClick={onClick} disabled={disabled} title={title}
       className="edt-press"
-      style={{ ...MONO, height: h, padding: children ? `0 ${Math.round(h * 0.42)}px` : 0, width: children ? undefined : h, minWidth: children ? undefined : h,
+      style={{ ...MONO, height: h, minHeight: h, padding: children ? `0 ${Math.round(h * 0.42)}px` : 0, width: children ? undefined : h, minWidth: children ? undefined : h,
         display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 10, background: bg, color: fg,
         border: `1px solid ${bd}`, fontWeight: 500, fontSize: h >= 52 ? 14 : 13, textTransform: 'uppercase', cursor: disabled ? 'default' : 'pointer',
         opacity: disabled ? 0.45 : 1, borderRadius: 0, whiteSpace: 'nowrap', ...style }}>

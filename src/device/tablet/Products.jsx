@@ -79,7 +79,7 @@ export function ProductGrid({ products, library, tv, go, openProduct, category }
                     <span style={{ display: 'flex', gap: 6, alignItems: 'baseline' }}>{p.offerLabel && <Data size={11} style={{ textDecoration: 'line-through' }}>{formatPrice(p.compareAt)}</Data>}<Data color={p.offerLabel ? C.or : C.ch} size={13}>{formatPrice(p.price)}</Data></span>
                   </div>
                   <OfferLine product={p} />
-                  {p.rating ? <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Stars value={p.rating} size={12} /><Data size={10}>{`${p.rating.toFixed(1)} · ${p.reviewCount}`}</Data></div> : null}
+                  {p.rating ? <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Stars value={p.rating} size={12} /><Data size={11}>{`${p.rating.toFixed(1)} · ${p.reviewCount}`}</Data></div> : null}
                   {p.tagline && <Text size={13} color={C.clay} lh={1.3}>{p.tagline}</Text>}
                 </button>
               );
@@ -109,9 +109,9 @@ export function ProductDetail({ product: p, library, tv, go, clearTv, config, sh
   const V = usePortrait(); // upright tablet: picture on top, details below
   return (
     <div style={{ position: 'absolute', inset: 0 }}>
-      <div style={V ? { position: 'absolute', left: 0, right: 0, top: 0, height: '40%', background: C.wh, borderBottom: `1px solid ${C.line}` }
+      <div style={V ? { position: 'absolute', left: 0, right: 0, top: 0, height: '46%', background: C.wh, borderBottom: `1px solid ${C.line}` }
         : { position: 'absolute', left: 0, top: 0, bottom: 0, width: '48%', background: C.wh, borderRight: `1px solid ${C.line}` }}>
-        <Img key={img} src={sized(img, 1200)} fit="contain" pos={img === p.cutout ? 'center bottom' : 'center'} style={{ position: 'absolute', inset: V ? '76px 40px 96px' : '80px 40px 112px', background: 'transparent' }} />
+        <Img key={img} src={sized(img, 1200)} fit="contain" pos={img === p.cutout ? 'center bottom' : 'center'} style={{ position: 'absolute', inset: V ? '76px 32px 100px' : '80px 40px 112px', background: 'transparent' }} />
         {pics.length > 1 && (
           <div className="edt-scroll" style={{ position: 'absolute', left: 24, right: 24, bottom: 24, display: 'flex', gap: 10 }}>
             {pics.map((u) => (
@@ -123,7 +123,7 @@ export function ProductDetail({ product: p, library, tv, go, clearTv, config, sh
         )}
       </div>
       <TopBar tv={tv} left={<div style={{ background: C.wh, paddingRight: 10 }}><Back label={config?.startScreen === 'single' ? 'Home' : 'Products'} onClick={() => { clearTv(); go(config?.startScreen === 'single' ? 'home' : 'products'); }} /></div>} />
-      <div className="edt-in" style={V ? { position: 'absolute', left: 32, right: 32, top: 'calc(40% + 28px)', bottom: 32, display: 'flex', flexDirection: 'column', gap: 18 }
+      <div className="edt-in" style={V ? { position: 'absolute', left: 32, right: 32, top: 'calc(46% + 20px)', bottom: 24, display: 'flex', flexDirection: 'column', gap: 14 }
         : { position: 'absolute', left: 'calc(48% + 48px)', right: 32, top: 96, bottom: 32, display: 'flex', flexDirection: 'column', gap: 18 }}>
         {p.tagline && <Data>{p.tagline}</Data>}
         <Display size={p.title.length > 28 ? 44 : 56}>{shortName(p)}</Display>
@@ -152,7 +152,7 @@ export function ProductDetail({ product: p, library, tv, go, clearTv, config, sh
               {vids.map((v) => (
                 <button key={v.id} type="button" onClick={() => go('videos', { product: p, video: v.id })} className="edt-press" style={{ position: 'relative', aspectRatio: '9/16', padding: 0, border: 0, cursor: 'pointer' }}>
                   <Thumb video={v} style={{ position: 'absolute', inset: 0 }} />
-                  <span style={{ position: 'absolute', left: 6, bottom: 6 }}><Data color={C.wh} size={10}>{fmtDuration(v.duration)}</Data></span>
+                  <span style={{ position: 'absolute', left: 6, bottom: 6 }}><Data color={C.wh} size={11}>{fmtDuration(v.duration)}</Data></span>
                 </button>
               ))}
             </div>
@@ -163,10 +163,10 @@ export function ProductDetail({ product: p, library, tv, go, clearTv, config, sh
                 <button key={r.id} type="button" onClick={() => openReport(r)} className="edt-press" style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 0, border: 0, background: 'transparent', textAlign: 'left', cursor: 'pointer' }}>
                   <div style={{ position: 'relative', aspectRatio: '3/4', background: C.star, border: `1px solid ${C.line}`, overflow: 'hidden' }}>
                     <Img src={r.pages[0]} fit="cover" style={{ position: 'absolute', inset: 0, objectPosition: 'top' }} />
-                    <span style={{ position: 'absolute', left: 8, top: 8, display: 'flex', alignItems: 'center', gap: 5, background: C.ch, color: C.wh, padding: '4px 7px' }}><FileText size={12} /><Data color={C.wh} size={9}>{`${r.pages.length} pg`}</Data></span>
+                    <span style={{ position: 'absolute', left: 8, top: 8, display: 'flex', alignItems: 'center', gap: 5, background: C.ch, color: C.wh, padding: '4px 7px' }}><FileText size={12} /><Data color={C.wh} size={11}>{`${r.pages.length} pg`}</Data></span>
                   </div>
                   <Text size={14} lh={1.3}>{r.title}</Text>
-                  {(r.lab || r.date) && <Data size={10}>{[r.lab, r.date].filter(Boolean).join(' · ')}</Data>}
+                  {(r.lab || r.date) && <Data size={11}>{[r.lab, r.date].filter(Boolean).join(' · ')}</Data>}
                 </button>
               ))}
             </div>
@@ -176,13 +176,13 @@ export function ProductDetail({ product: p, library, tv, go, clearTv, config, sh
               {reviews.map((r, k) => (
                 <div key={r.id} style={{ display: 'flex', gap: 14, padding: '14px 0', borderTop: k ? `1px solid ${C.line}` : 0 }}>
                   <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Stars value={r.rating} size={13} /><Data color={C.ch} size={11}>{r.author}</Data>{r.verified && <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><BadgeCheck size={13} color={C.ok} /><Data size={10}>Verified buyer</Data></span>}</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Stars value={r.rating} size={13} /><Data color={C.ch} size={11}>{r.author}</Data>{r.verified && <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><BadgeCheck size={13} color={C.ok} /><Data size={11}>Verified buyer</Data></span>}</div>
                     <Text size={15} lh={1.45} style={{ whiteSpace: 'pre-line' }}>{r.text}</Text>
                   </div>
                   {r.photos?.[0] && <div style={{ width: 84, height: 84, flex: 'none', position: 'relative', background: C.star }}><Img src={r.photos[0]} style={{ position: 'absolute', inset: 0 }} /></div>}
                 </div>
               ))}
-              <Data size={10} style={{ marginTop: 8 }}>{`From edtworld.com · ${p.reviewCount} reviews in total`}</Data>
+              <Data size={11} style={{ marginTop: 8 }}>{`From edtworld.com · ${p.reviewCount} reviews in total`}</Data>
             </div>
           )}
           {tab === 'details' && <Text size={15} color={C.clay} lh={1.6} style={{ whiteSpace: 'pre-line' }}>{p.description || 'Details coming soon.'}</Text>}
@@ -203,6 +203,7 @@ export function ProductDetail({ product: p, library, tv, go, clearTv, config, sh
 function ReportViewer({ report: r, product: p, onClose }) {
   const [zoom, setZoom] = useState(false);
   const [page, setPage] = useState(1);
+  const V = usePortrait(); // upright: the PDF code sits under the pages
   const box = useRef(null);
   const onScroll = () => {
     const el = box.current; if (!el) return;
@@ -216,12 +217,12 @@ function ReportViewer({ report: r, product: p, onClose }) {
       <div style={{ height: 72, flex: 'none', background: C.ch, display: 'flex', alignItems: 'center', gap: 18, padding: '0 16px 0 24px' }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <Text size={18} color={C.wh} lh={1.2} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.title}</Text>
-          <Data color={C.dune} size={10}>{[shortName(p), r.lab, r.date, `Page ${page} of ${r.pages.length}`].filter(Boolean).join(' · ')}</Data>
+          <Data color={C.dune} size={11}>{[shortName(p), r.lab, r.date, `Page ${page} of ${r.pages.length}`].filter(Boolean).join(' · ')}</Data>
         </div>
-        <Data color={C.dune} size={10}>{zoom ? 'Tap the page to zoom out' : 'Tap a page to zoom'}</Data>
+        <Data color={C.dune} size={11}>{zoom ? 'Tap the page to zoom out' : 'Tap a page to zoom'}</Data>
         <button type="button" onClick={onClose} className="edt-press" style={{ height: 48, display: 'flex', alignItems: 'center', gap: 8, padding: '0 18px', background: C.wh, border: 0, cursor: 'pointer' }}><X size={18} /><Data color={C.ch} size={11}>Close</Data></button>
       </div>
-      <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+      <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: V ? 'column' : 'row' }}>
         <div ref={box} onScroll={onScroll} className="edt-scroll" style={{ flex: 1, overflow: 'auto', padding: 24, display: 'flex', flexDirection: 'column', alignItems: zoom ? 'flex-start' : 'center', gap: 16 }}>
           {r.pages.map((u, k) => (
             <img key={u} data-page={k + 1} src={u} alt={`Page ${k + 1}`} onClick={() => setZoom((z) => !z)} loading={k > 1 ? 'lazy' : 'eager'}
@@ -229,9 +230,9 @@ function ReportViewer({ report: r, product: p, onClose }) {
           ))}
         </div>
         {r.pdf && (
-          <div style={{ width: 220, flex: 'none', background: C.ch, padding: 20, display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'center' }}>
-            <QR url={r.pdf} size={180} />
-            <Data color={C.dune} size={10} style={{ textAlign: 'center' }}>Scan to get the PDF on your phone</Data>
+          <div style={{ width: V ? 'auto' : 220, flex: 'none', background: C.ch, padding: V ? '14px 24px' : 20, display: 'flex', flexDirection: V ? 'row' : 'column', gap: V ? 20 : 12, alignItems: 'center' }}>
+            <QR url={r.pdf} size={V ? 120 : 180} />
+            <Data color={C.dune} size={11} style={{ textAlign: 'center' }}>Scan to get the PDF on your phone</Data>
           </div>
         )}
       </div>
@@ -275,7 +276,7 @@ export function ProductVideos({ product: p, library, tv, go, openProduct, playOn
           )}
           <div style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '0 32px', flex: 'none' }}>
             <Img src={sized(p.image, 120)} fit="contain" style={{ width: 44, height: 44, background: C.wh }} />
-            <div style={{ flex: 1, minWidth: 0 }}><Text size={15} weight={500} color={C.wh} lh={1.2}>{shortName(p)}</Text><Data color={C.dune} size={10}>{`${formatPrice(p.price)} · ${vids.length === 1 ? '1 video' : `${cur + 1} of ${vids.length} videos`}`}</Data></div>
+            <div style={{ flex: 1, minWidth: 0 }}><Text size={15} weight={500} color={C.wh} lh={1.2}>{shortName(p)}</Text><Data color={C.dune} size={11}>{`${formatPrice(p.price)} · ${vids.length === 1 ? '1 video' : `${cur + 1} of ${vids.length} videos`}`}</Data></div>
             {tv && v && <Btn kind="ondark" h={44} icon={<Monitor size={15} />} onClick={() => playOnTv(v)}>Play on TV</Btn>}
             <Btn kind="ondark" h={44} onClick={() => openProduct(p)}>View product</Btn>
           </div>
@@ -297,7 +298,7 @@ export function ProductVideos({ product: p, library, tv, go, openProduct, playOn
             {vids.map((x, k) => (
               <button key={x.id} type="button" onClick={() => setCur(k)} className="edt-press" style={{ position: 'relative', aspectRatio: '9/16', padding: 0, border: 0, cursor: 'pointer', outline: k === cur ? `2px solid ${C.or}` : 'none', outlineOffset: -2 }}>
                 <Thumb video={x} style={{ position: 'absolute', inset: 0 }} />
-                <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 8, display: 'flex', justifyContent: 'flex-end', background: 'linear-gradient(to top, rgba(0,0,0,.6), transparent)' }}><Data color={C.wh} size={10}>{fmtDuration(x.duration)}</Data></div>
+                <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 8, display: 'flex', justifyContent: 'flex-end', background: 'linear-gradient(to top, rgba(0,0,0,.6), transparent)' }}><Data color={C.wh} size={11}>{fmtDuration(x.duration)}</Data></div>
               </button>
             ))}
           </div>
@@ -363,7 +364,7 @@ export function Watch({ library, products, productById, tv, go, openProduct, pla
         ))}
       </div>
 
-      <div style={V ? { position: 'absolute', left: 32, right: 96, top: 156, bottom: 300 } : { position: 'absolute', left: 284, top: 96, bottom: 32, width: 394 }}
+      <div style={V ? { position: 'absolute', left: 32, right: 96, top: 156, bottom: tv ? 304 : 246 } : { position: 'absolute', left: 284, top: 96, bottom: 32, width: 394 }}
         onPointerDown={(e) => { swipe.current = e.clientY; }}
         onPointerUp={(e) => { if (swipe.current !== null && Math.abs(e.clientY - swipe.current) > 60) next(e.clientY < swipe.current ? 1 : -1); swipe.current = null; }}>
         {v ? <Player video={v} onEnded={() => next(1)} style={{ position: 'absolute', inset: 0 }} /> : (
@@ -374,11 +375,11 @@ export function Watch({ library, products, productById, tv, go, openProduct, pla
         <div style={{ position: 'absolute', ...(V ? { right: 32, top: 156 } : { left: 694, top: 96 }), display: 'flex', flexDirection: 'column', gap: 8 }}>
           <button type="button" aria-label="Previous video" onClick={() => next(-1)} style={{ ...iconBtn, border: `1px solid #3A3A36` }}><ChevronUp size={22} color={C.wh} /></button>
           <button type="button" aria-label="Next video" onClick={() => next(1)} style={{ ...iconBtn, border: `1px solid #3A3A36` }}><ChevronDown size={22} color={C.wh} /></button>
-          <Data color={C.muteD} size={10} style={{ textAlign: 'center' }}>{`${cur + 1}/${list.length}`}</Data>
+          <Data color={C.muteD} size={11} style={{ textAlign: 'center' }}>{`${cur + 1}/${list.length}`}</Data>
         </div>
       )}
 
-      <div style={V ? { position: 'absolute', left: 32, right: 32, bottom: 32, height: 248, display: 'flex', flexDirection: 'column', gap: 10 }
+      <div style={V ? { position: 'absolute', left: 32, right: 32, bottom: 32, height: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }
         : { position: 'absolute', right: 32, top: 100, width: 330, display: 'flex', flexDirection: 'column', gap: 14 }}>
         {p ? (
           <div className="edt-in" key={p.id} style={V ? { background: C.wh, padding: 16, display: 'grid', gridTemplateColumns: '150px 1fr', gridTemplateRows: 'auto auto 1fr', columnGap: 18, rowGap: 8 } : { background: C.wh, padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>

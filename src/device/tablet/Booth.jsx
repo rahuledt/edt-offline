@@ -145,13 +145,13 @@ export default function Booth({ go, tv, api, say, setBusyFlow }) {
         </div>
       )}
       {!painting && (
-        <div style={{ position: 'absolute', left: 32, right: 32, bottom: 28, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ position: 'absolute', left: 32, right: 32, bottom: 28, display: 'grid', gridTemplateColumns: '1fr auto 1fr', gap: 16, alignItems: 'center' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><Eyebrow color={C.or} size={12}>Anime portrait</Eyebrow><Text size={22} color={C.wh} lh={1.2}>Become an EDT illustration.</Text></div>
           <button type="button" aria-label="Take portrait" onClick={go3} disabled={phase !== 'ready'} className="edt-press"
             style={{ width: 92, height: 92, borderRadius: '50%', background: C.or, border: `4px solid ${C.wh}`, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', opacity: phase === 'ready' ? 1 : 0.5 }}>
             <Camera size={34} color={C.ch} />
           </button>
-          <Btn kind="ondark" h={44} icon={<SwitchCamera size={16} />} onClick={flip}>Flip</Btn>
+          <Btn kind="ondark" h={48} style={{ justifySelf: 'end' }} icon={<SwitchCamera size={16} />} onClick={flip}>Flip</Btn>
         </div>
       )}
       <span style={{ display: 'none', ...MONO }} />

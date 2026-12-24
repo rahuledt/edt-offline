@@ -5,6 +5,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, QrCode, Smartphone, X } from 'lucide-react';
 import { C, Eyebrow, Data, Display, Text, Bar, Btn, QR, Img, SANS } from '../../ui/kit.jsx';
+import { usePortrait } from './chrome.jsx';
 import { formatPrice, sized } from '../../lib/displayDefaults.js';
 
 const field = { ...SANS, width: '100%', height: 60, padding: '0 16px', fontSize: 22, color: C.ch, background: C.wh, border: `1px solid ${C.ch}`, borderRadius: 0, outline: 'none', boxSizing: 'border-box' };
@@ -45,6 +46,7 @@ export default function SendToPhone({ product: p, offer, api, store, whatsapp, o
     } catch (e) { setErr(e.message); setView('form'); }
   };
 
+  const V = usePortrait(); // upright: the product on top, the form under it
   const productRow = (dark) => (
     <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
       <div style={{ width: 64, height: 64, background: C.star, position: 'relative', flex: 'none' }}><Img src={sized(p.image, 200)} fit="contain" style={{ position: 'absolute', inset: 6, background: 'transparent' }} /></div>
@@ -54,8 +56,8 @@ export default function SendToPhone({ product: p, offer, api, store, whatsapp, o
 
   return (
     <div onClick={onClose} style={{ position: 'absolute', inset: 0, zIndex: 50, background: 'rgba(19,19,19,.72)', display: 'flex', justifyContent: 'center', alignItems: 'flex-start', paddingTop: view === 'qr' || view === 'sent' ? 150 : 28 }}>
-      <div className="edt-in" onClick={(e) => e.stopPropagation()} style={{ width: 900, background: C.wh, display: 'flex', position: 'relative' }}>
-        <div style={{ flex: 1, padding: '28px 32px', display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
+      <div className="edt-in" onClick={(e) => e.stopPropagation()} style={{ width: V ? 'calc(100% - 48px)' : 900, background: C.wh, display: 'flex', flexDirection: V ? 'column-reverse' : 'row', position: 'relative' }}>
+        <div style={{ flex: V ? 'none' : 1, padding: V ? 28 : '28px 32px', display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Smartphone size={20} /><Eyebrow color={C.ch}>Send to my phone</Eyebrow></div>
 
           {(view === 'form' || view === 'sending') && (
@@ -63,10 +65,10 @@ export default function SendToPhone({ product: p, offer, api, store, whatsapp, o
               <Display size={34}>{!whatsapp ? (offer ? 'Get your store offer' : 'Take it with you') : offer ? 'Get your store offer on WhatsApp' : 'Get it on WhatsApp'}</Display>
               <Text size={15} color={C.clay} lh={1.4}>{!whatsapp ? 'Leave your name and number, then scan the code to open this product on your phone.' : offer ? (offer.text || `An offer only for visitors of EDT ${store?.name || ''}. We’ll send it with the product link.`) : 'We’ll send this product’s page, with its price, to your WhatsApp.'}</Text>
               <div style={{ display: 'flex', gap: 12, marginTop: 4 }}>
-                <label style={{ flex: 1, minWidth: 0 }}><Data size={10} style={{ display: 'block', marginBottom: 6 }}>Your name</Data>
+                <label style={{ flex: 1, minWidth: 0 }}><Data size={11} style={{ display: 'block', marginBottom: 6 }}>Your name</Data>
                   <input value={name} onChange={(e) => { setName(e.target.value.slice(0, 60)); setErr(''); }} autoComplete="off" autoCapitalize="words" autoCorrect="off" spellCheck={false} enterKeyHint="next" style={field} />
                 </label>
-                <label style={{ flex: 1, minWidth: 0 }}><Data size={10} style={{ display: 'block', marginBottom: 6 }}>{whatsapp ? 'WhatsApp number' : 'Mobile number'}</Data>
+                <label style={{ flex: 1, minWidth: 0 }}><Data size={11} style={{ display: 'block', marginBottom: 6 }}>{whatsapp ? 'WhatsApp number' : 'Mobile number'}</Data>
                   <div style={{ display: 'flex' }}>
                     <span style={{ ...field, width: 70, flex: 'none', display: 'grid', placeItems: 'center', padding: 0, borderRight: 0, color: C.clay }}>+91</span>
                     <input value={phone} onChange={(e) => { setPhone(e.target.value.replace(/\D/g, '').slice(0, 10)); setErr(''); }} inputMode="numeric" type="tel" autoComplete="off" enterKeyHint="send" onKeyDown={(e) => { if (e.key === 'Enter') send(); }} style={field} />
@@ -82,7 +84,7 @@ export default function SendToPhone({ product: p, offer, api, store, whatsapp, o
                 <Btn kind="dark" h={60} style={{ flex: 1 }} disabled={view === 'sending'} onClick={send}>{view === 'sending' ? (whatsapp ? 'Sending…' : 'One moment…') : whatsapp ? 'Send on WhatsApp' : 'Show my code'}</Btn>
                 <button type="button" onClick={() => showQr()} style={{ ...SANS, display: 'inline-flex', alignItems: 'center', gap: 8, background: 'none', border: 0, padding: '12px 4px', fontSize: 15, color: C.clay, textDecoration: 'underline', cursor: 'pointer' }}><QrCode size={16} />or just show the QR</button>
               </div>
-              <Data size={9} color={C.clay}>{whatsapp ? 'We use your number to send this link. EDT keeps it with your name.' : 'EDT keeps your name and number.'}</Data>
+              <Data size={11} color={C.clay}>{whatsapp ? 'We use your number to send this link. EDT keeps it with your name.' : 'EDT keeps your name and number.'}</Data>
             </>
           )}
 
@@ -108,10 +110,10 @@ export default function SendToPhone({ product: p, offer, api, store, whatsapp, o
           )}
         </div>
 
-        <div style={{ width: view === 'qr' ? 340 : 300, background: C.ch, padding: 28, display: 'flex', flexDirection: 'column', alignItems: view === 'qr' ? 'center' : 'stretch', justifyContent: 'center', gap: 16 }}>
+        <div style={{ width: V ? 'auto' : view === 'qr' ? 340 : 300, background: C.ch, padding: V && view !== 'qr' ? '20px 72px 20px 28px' : 28, display: 'flex', flexDirection: V && view !== 'qr' ? 'row' : 'column', flexWrap: 'wrap', alignItems: V || view === 'qr' ? 'center' : 'stretch', justifyContent: V && view !== 'qr' ? 'space-between' : 'center', gap: 16 }}>
           {view === 'qr' ? (
             <>
-              {url ? <QR url={url} size={240} /> : <div style={{ width: 240, height: 240, display: 'grid', placeItems: 'center', background: '#262624' }}><Data color={C.dune}>{err || 'Making your code…'}</Data></div>}
+              {url ? <QR url={url} size={V ? 300 : 240} /> : <div style={{ width: 240, height: 240, display: 'grid', placeItems: 'center', background: '#262624' }}><Data color={C.dune}>{err || 'Making your code…'}</Data></div>}
               <Data color={C.dune} size={11} style={{ textAlign: 'center' }}>Point your phone camera here</Data>
             </>
           ) : (

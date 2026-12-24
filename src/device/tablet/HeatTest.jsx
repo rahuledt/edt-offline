@@ -274,7 +274,7 @@ export default function HeatTest({ go, products, openProduct, setBusyFlow, api }
                 <Text size={18} color={C.wh} style={{ flex: 1 }}>{WHO[k].name}</Text>
                 <div style={{ textAlign: 'right' }}>
                   <div style={{ ...SANS, fontSize: 34, fontWeight: 300, color: C.wh, letterSpacing: '-0.03em', lineHeight: 1.1 }}>{Math.round(s.hi) === Math.round(s.lo) ? n(s.hi) : `${celsius ? Math.round(s.lo) : Math.round((s.lo / 255) * 100)}–${n(s.hi)}`}</div>
-                  <Data color={C.dune} size={10}>{`average ${n(s.avg)}`}</Data>
+                  <Data color={C.dune} size={11}>{`average ${n(s.avg)}`}</Data>
                 </div>
               </div>
             ))}

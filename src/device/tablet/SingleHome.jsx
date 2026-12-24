@@ -4,7 +4,7 @@
 // things a customer can do with it; a strip at the bottom shows the other EDT products.
 // The picture at the top can be the product's cut-out or a picture set for this tablet.
 import React from 'react';
-import { ArrowRight, Clapperboard, Columns3, FileText, Smartphone, ScanSearch, LayoutGrid } from 'lucide-react';
+import { ArrowRight, Clapperboard, Columns3, FileText, Smartphone, ScanSearch, LayoutGrid, Thermometer } from 'lucide-react';
 import { C, MONO, SANS, Data, Display, Text, Img, Stars } from '../../ui/kit.jsx';
 import { formatPrice, sized } from '../../lib/displayDefaults.js';
 import { TopBar, usePortrait } from './chrome.jsx';
@@ -21,7 +21,12 @@ export default function SingleHome({ product: p, others, picture, modules, libra
   const reports = p.reports || [];
   const canCompare = (p.specs || []).some((r) => r.alt || r.alt2);
   const beauty = p.category === 'beauty' || /suki/i.test(p.title || '');
-  const hair = modules.hair && beauty;
+  // SUKI's own tests. With both switched on they sit side by side; otherwise one wide button.
+  const tests = beauty ? [
+    modules.hair && { id: 'hair', Icon: ScanSearch, bg: C.lime, fg: C.ch, label: 'Hair test', long: 'Take the free hair test', sub: '3 minutes · find your routine', wide: '7 questions and a close-up scan · 3 minutes', on: () => go('hair') },
+    modules.heat && { id: 'heat', Icon: Thermometer, bg: C.ch, fg: C.wh, label: 'Heat test', long: 'See the heat test', sub: 'SUKI vs a regular dryer', wide: 'SUKI vs a regular dryer, on a thermal camera', on: () => go('heat') },
+  ].filter(Boolean) : [];
+  const main = tests.length ? tests : [{ id: 'see', bg: C.ch, fg: C.wh, long: `See everything about ${shortName(p)}`, wide: 'Photos, key points, reviews and details', on: () => openProduct(p) }];
   const was = p.compareAt && p.compareAt > p.price ? formatPrice(p.compareAt) : null;
   const tiles = [
     modules.watch !== false && vids.length > 0 && { id: 'videos', label: 'Real videos', n: vids.length, Icon: Clapperboard, on: () => go('videos', { product: p }) },
@@ -58,17 +63,19 @@ export default function SingleHome({ product: p, others, picture, modules, libra
 
   const actions = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <button type="button" className="edt-press" onClick={hair ? () => go('hair') : () => openProduct(p)}
-        style={{ height: V ? 72 : 70, border: 0, background: hair ? C.lime : C.ch, color: hair ? C.ch : C.wh, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 24px', cursor: 'pointer' }}>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          {hair && <ScanSearch size={24} strokeWidth={1.6} />}
-          <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 3 }}>
-            <span style={{ ...MONO, fontSize: 15, fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase' }}>{hair ? 'Take the free hair test' : `See everything about ${shortName(p)}`}</span>
-            <span style={{ ...SANS, fontSize: 13, opacity: 0.75 }}>{hair ? '7 questions and a close-up scan · 3 minutes' : 'Photos, key points, reviews and details'}</span>
-          </span>
-        </span>
-        <ArrowRight size={24} />
-      </button>
+      <div style={{ display: 'flex', gap: 8 }}>
+        {main.map(({ id, Icon, bg, fg, label, long, sub, wide, on }) => (
+          <button key={id} type="button" className="edt-press" onClick={on}
+            style={{ flex: '1 1 0', minWidth: 0, height: V ? 84 : 76, border: 0, background: bg, color: fg, display: 'flex', alignItems: 'center', gap: 14, padding: '0 20px', cursor: 'pointer', textAlign: 'left' }}>
+            {Icon && <Icon size={28} strokeWidth={1.6} color={id === 'heat' ? C.lime : fg} style={{ flex: 'none' }} />}
+            <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span style={{ ...MONO, fontSize: 16, fontWeight: 600, letterSpacing: '0.03em', textTransform: 'uppercase' }}>{main.length > 1 ? label : long}</span>
+              <span style={{ ...SANS, fontSize: 14, lineHeight: 1.2, opacity: 0.8 }}>{main.length > 1 ? sub : wide}</span>
+            </span>
+            <ArrowRight size={22} style={{ flex: 'none' }} />
+          </button>
+        ))}
+      </div>
       <div style={{ display: 'flex', gap: 8 }}>
         {tiles.map(({ id, label, n, Icon, on }) => (
           <button key={id} type="button" className="edt-press" onClick={on}
@@ -85,7 +92,7 @@ export default function SingleHome({ product: p, others, picture, modules, libra
     <div style={{ flex: 'none', borderTop: `1px solid ${LINE}`, padding: V ? '12px 32px 20px' : '12px 32px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <Data color={C.ch} size={11} style={{ letterSpacing: '0.1em' }}>Other products from EDT</Data>
-        {others.length > (V ? 4 : 4) && <Data size={10}>Swipe for more →</Data>}
+        {others.length > (V ? 4 : 4) && <Data size={11}>Swipe for more →</Data>}
       </div>
       <div className="edt-scroll" style={{ display: 'flex', gap: 10, overflowX: 'auto', overflowY: 'hidden' }}>
         {others.map((o) => (

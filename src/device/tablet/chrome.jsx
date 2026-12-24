@@ -7,7 +7,8 @@ import { C, Wordmark, Data, Dot } from '../../ui/kit.jsx';
 export function usePortrait() {
   const get = () => (typeof window !== 'undefined' ? window.innerHeight > window.innerWidth : false);
   const [p, setP] = useState(get);
-  useEffect(() => { const on = () => setP(get()); window.addEventListener('resize', on); return () => window.removeEventListener('resize', on); }, []);
+  useEffect(() => { // The on-screen keyboard shortens the page; that isn't the tablet turning.
+    const on = () => { if (/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) return; setP(get()); }; window.addEventListener('resize', on); return () => window.removeEventListener('resize', on); }, []);
   return p;
 }
 

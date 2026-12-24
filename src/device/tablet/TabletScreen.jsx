@@ -392,7 +392,7 @@ function AttractOffer({ product: p, banner, look, onTouch }) {
               {left.map(([v, u]) => (
                 <div key={u} style={{ width: 96, height: 96, background: C.ch, color: C.wh, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2 }}>
                   <span style={{ ...SANS, fontWeight: 300, fontSize: 44, lineHeight: 1, letterSpacing: '-0.03em', fontVariantNumeric: 'tabular-nums' }}>{v}</span>
-                  <Data color={C.dune} size={10}>{u}</Data>
+                  <Data color={C.dune} size={11}>{u}</Data>
                 </div>
               ))}
             </div>
@@ -491,11 +491,11 @@ export function Home({ modules, go, tv, products, library, store, featured, look
   return (
     <div style={{ position: 'absolute', inset: 0 }}>
       <TopBar tv={tv} />
-      <div style={{ position: 'absolute', left: 0, right: 0, top: 92, bottom: 32, display: 'flex', flexDirection: 'column', gap: 28 }}>
-      <div className="edt-in" style={{ flex: 'none', padding: '0 32px', display: 'flex', flexDirection: P ? 'column' : 'row', alignItems: P ? 'flex-start' : 'flex-end', justifyContent: 'space-between', gap: P ? 18 : 24 }}>
+      <div style={{ position: 'absolute', left: 0, right: 0, top: 92, bottom: P ? 24 : 32, display: 'flex', flexDirection: 'column', gap: P ? 22 : 28 }}>
+      <div className="edt-in" style={{ flex: 'none', padding: '0 32px', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: P ? 16 : 24 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
           {banner ? <OfferBanner offer={banner} /> : <Eyebrow>{look.texts.homeEyebrow || `EDT · ${store?.name || ''}`}</Eyebrow>}
-          <Display size={P ? 56 : 48} style={{ whiteSpace: 'pre-line' }}>{look.texts.homeHeadline}</Display>
+          <Display size={P ? 'clamp(40px, 7vw, 56px)' : 48} style={{ whiteSpace: 'pre-line' }}>{look.texts.homeHeadline}</Display>
         </div>
         {modules.products && (
           <button type="button" onClick={() => go('products')} className="edt-press" style={{ ...MONO, flex: 'none', display: 'flex', alignItems: 'center', gap: 10, height: 52, padding: '0 20px', background: C.ch, color: C.wh, border: 0, fontSize: 13, fontWeight: 500, textTransform: 'uppercase', cursor: 'pointer' }}>
@@ -505,7 +505,7 @@ export function Home({ modules, go, tv, products, library, store, featured, look
       </div>
       {shelf.length > 0 && (
         <div className="edt-scroll" style={P
-          ? { flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '1fr 1fr', gridAutoRows: 400, gap: '28px 20px', padding: '0 32px', overflowY: 'auto' }
+          ? { flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '1fr 1fr', gridAutoRows: 'calc(50% - 12px)', gap: '24px 20px', padding: '0 32px', overflowY: 'auto' }
           : { flex: 1, minHeight: 0, display: 'flex', gap: 20, padding: '0 32px', overflowX: 'auto', overflowY: 'hidden' }}>
           {shelf.map((p, k) => (
             <button key={p.id} type="button" onClick={() => openProduct(p)} className="edt-press edt-in"
@@ -554,44 +554,60 @@ export function SukiHome({ modules, go, tv, products, library, look, banner, ope
   const suki = products.find((p) => /suki/i.test(p.title || '')) || products.find((p) => p.category === 'beauty');
   const vids = suki ? (library || []).filter((v) => (v.productIds || []).includes(suki.id)) : [];
   const t = look.texts || {};
+  // The two tests lead, side by side; everything else about SUKI sits under them.
+  const tests = [
+    modules.hair && { id: 'hair', title: 'Hair test', long: 'Take the hair test · 3 min', sub: '3 minutes · find your routine', icon: ScanSearch, on: true },
+    modules.heat && { id: 'heat', title: 'Heat test', long: 'See the heat test', sub: 'SUKI vs a regular dryer', icon: Thermometer },
+  ].filter(Boolean);
   const tiles = [
-    modules.heat && { id: 'heat', title: 'See the heat', sub: 'A regular dryer vs SUKI, on a thermal camera', icon: Thermometer, go: () => go('heat') },
     suki && { id: 'product', title: 'Meet SUKI', sub: [formatPrice(suki.price), suki.offerLabel].filter(Boolean).join(' · '), icon: ArrowRight, go: () => openProduct(suki) },
     suki && (suki.specs || []).length > 0 && { id: 'compare', title: 'How SUKI compares', sub: 'Next to fixed-heat and international dryers', icon: LayoutGrid, go: () => go('compare', { product: suki }) },
     modules.watch && vids.length > 0 && { id: 'watch', title: 'Real hair, real people', sub: `${vids.length} videos from SUKI owners`, icon: Clapperboard, go: () => go('watch', { filter: suki.id }) },
   ].filter(Boolean);
   const pic = look.wallpapers?.suki; // Look & text → SUKI Care home picture; empty = the cut-out
   const hero = (
-    <div style={{ position: 'relative', background: C.wh, overflow: 'hidden', ...(P ? { height: 420, flex: 'none' } : { flex: '0 0 40%' }) }}>
+    <div style={{ position: 'relative', background: C.wh, overflow: 'hidden', ...(P ? { flex: '1 1 0', minHeight: 0 } : { flex: '0 0 40%' }) }}>
       {pic ? <Img src={sized(pic, 1400)} style={{ position: 'absolute', inset: 0 }} />
-        : suki && <Img src={suki.cutout || sized(suki.image, 1200)} fit="contain" pos="center bottom" style={{ position: 'absolute', inset: '40px 40px 24px', background: 'transparent' }} />}
+        : suki && <Img src={suki.cutout || sized(suki.image, 1200)} fit="contain" pos="center bottom" style={{ position: 'absolute', inset: P ? '24px 32px 20px' : '40px 40px 24px', background: 'transparent' }} />}
       {suki?.offerLabel && <div style={{ position: 'absolute', left: 24, top: 24 }}><OfferLine product={suki} /></div>}
     </div>
   );
   return (
     <div style={{ position: 'absolute', inset: 0, background: C.ch, color: C.wh }}>
       <TopBar dark tv={tv} right={modules.products ? <button type="button" onClick={() => go('products')} className="edt-press" style={{ ...MONO, height: 36, padding: '0 14px', background: 'transparent', color: C.wh, border: '1px solid #3A3A36', fontSize: 11, textTransform: 'uppercase', cursor: 'pointer' }}>All products</button> : null} />
-      <div style={{ position: 'absolute', left: 32, right: 32, top: 92, bottom: 32, display: 'flex', flexDirection: P ? 'column' : 'row', gap: 32 }}>
+      <div style={{ position: 'absolute', left: 32, right: 32, top: P ? 84 : 92, bottom: P ? 24 : 32, display: 'flex', flexDirection: P ? 'column' : 'row', gap: P ? 24 : 32 }}>
         {P && hero}
-        <div className="edt-in" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <div className="edt-in" style={{ flex: P ? 'none' : 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 18 }}>
           {banner ? <OfferBanner offer={banner} dark /> : <Eyebrow color={C.lime}>{t.sukiEyebrow || 'SUKI · The Care-Dryer™'}</Eyebrow>}
-          <Display size={P ? 60 : 54} color={C.wh} style={{ whiteSpace: 'pre-line' }}>{t.sukiHeadline || 'Every hair is different.\nSo is the care.'}</Display>
+          <Display size={P ? 'clamp(44px, 7.6vw, 60px)' : 54} color={C.wh} style={{ whiteSpace: 'pre-line' }}>{t.sukiHeadline || 'Every hair is different.\nSo is the care.'}</Display>
           <Text size={17} color={C.dune} lh={1.45} style={{ maxWidth: 520 }}>{t.sukiSub || 'Three minutes, a hair scope and seven questions: get the SUKI routine made for your hair.'}</Text>
-          {modules.hair && (
-            <button type="button" onClick={() => go('hair')} className="edt-press" style={{ ...MONO, alignSelf: P ? 'stretch' : 'flex-start', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 24, height: 76, padding: '0 28px', background: C.lime, color: C.ch, border: 0, fontSize: 16, fontWeight: 600, textTransform: 'uppercase', cursor: 'pointer', marginTop: 6 }}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 14 }}><ScanSearch size={24} strokeWidth={1.6} />Take the hair test · 3 min</span><ArrowRight size={22} />
-            </button>
+          {tests.length > 0 && (
+            <div style={{ display: 'flex', gap: 12, marginTop: P ? 0 : 6 }}>
+              {tests.map((it) => {
+                const Icon = it.icon;
+                return (
+                  <button key={it.id} type="button" onClick={() => go(it.id)} className="edt-press" style={{ flex: '1 1 0', minWidth: 0, display: 'flex', alignItems: 'center', gap: 14, height: 88, padding: '0 20px', background: it.on ? C.lime : C.wh, color: C.ch, border: 0, textAlign: 'left', cursor: 'pointer' }}>
+                    <Icon size={28} strokeWidth={1.6} style={{ flex: 'none' }} />
+                    <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <span style={{ ...MONO, fontSize: 16, fontWeight: 600, textTransform: 'uppercase' }}>{tests.length > 1 ? it.title : it.long}</span>
+                      <Text size={14} color={C.clay} lh={1.2}>{it.sub}</Text>
+                    </span>
+                    <ArrowRight size={22} style={{ flex: 'none' }} />
+                  </button>
+                );
+              })}
+            </div>
           )}
-          <div style={{ marginTop: 'auto', display: 'grid', gridTemplateColumns: P || tiles.length > 2 ? '1fr 1fr' : `repeat(${Math.max(1, tiles.length)}, 1fr)`, gap: 12 }}>
+          <div style={{ marginTop: 'auto', display: 'grid', gridTemplateColumns: tiles.length > 2 ? (P ? `repeat(${Math.min(3, tiles.length)}, 1fr)` : '1fr 1fr') : `repeat(${Math.max(1, tiles.length)}, 1fr)`, gap: 12 }}>
             {tiles.map((it, k) => {
               const Icon = it.icon;
               return (
                 <button key={it.id} type="button" onClick={it.go} className="edt-press edt-in"
-                  style={{ animationDelay: `${150 + k * 60}ms`, minWidth: 0, display: 'flex', alignItems: 'center', gap: 14, minHeight: 84, padding: '14px 18px', border: '1px solid #3A3A36', background: 'rgba(255,255,255,.04)', color: C.wh, textAlign: 'left', cursor: 'pointer' }}>
+                  style={{ animationDelay: `${150 + k * 60}ms`, minWidth: 0, display: 'flex', flexDirection: P && tiles.length > 2 ? 'column' : 'row', alignItems: P && tiles.length > 2 ? 'flex-start' : 'center', gap: P && tiles.length > 2 ? 10 : 14, minHeight: 84, padding: P && tiles.length > 2 ? '14px 14px' : '14px 18px', border: '1px solid #3A3A36', background: 'rgba(255,255,255,.04)', color: C.wh, textAlign: 'left', cursor: 'pointer' }}>
                   <Icon size={24} strokeWidth={1.5} color={C.lime} style={{ flex: 'none' }} />
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <Text size={19} color={C.wh} lh={1.2}>{it.title}</Text>
-                    <Text size={13} color={C.dune} lh={1.3} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.sub}</Text>
+                    <Text size={P && tiles.length > 2 ? 17 : 19} color={C.wh} lh={1.2}>{it.title}</Text>
+                    <Text size={13} color={C.dune} lh={1.3} style={{ marginTop: 2 }}>{it.sub}</Text>
                   </div>
                 </button>
               );
