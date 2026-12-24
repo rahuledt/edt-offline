@@ -311,6 +311,42 @@ public class MainActivity extends Activity {
         return am != null && am.getLockTaskModeState() != ActivityManager.LOCK_TASK_MODE_NONE;
     }
 
+    // ---------------- daily on/off times ----------------
+    // The page decides when (see useSleep.js). As device owner the app switches the
+    // screen off itself; otherwise the page is black and dim, and the screen goes off
+    // after the tablet's own screen timeout. An alarm wakes it at opening time.
+    private final Handler sleepHandler = new Handler(Looper.getMainLooper());
+    private boolean sleeping = false;
+
+    private void setWindowBrightness(float b) {
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.screenBrightness = b;
+        getWindow().setAttributes(lp);
+    }
+
+    private void goToSleep(long until) {
+        sleeping = true;
+        WakeReceiver.schedule(this, until);
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        setWindowBrightness(0.01f);
+        sleepHandler.removeCallbacksAndMessages(null);
+        // A moment for the page to say it is asleep and to turn the lights off.
+        sleepHandler.postDelayed(() -> {
+            if (!sleeping || !isOwner()) return;
+            try { dpm().lockNow(); } catch (Exception ignored) { }
+        }, 4000);
+    }
+
+    private void wakeUp() {
+        if (!sleeping) return;
+        sleeping = false;
+        sleepHandler.removeCallbacksAndMessages(null);
+        WakeReceiver.cancel(this);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        int pct = prefs.getInt("brightness", -1);
+        setWindowBrightness(pct > 0 ? Math.min(1f, pct / 100f) : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
+    }
+
     /** Remote / MENU key: ask the web app for the staff PIN first. */
     private void openStaffFromKey() {
         if (pageFailed) { if (!inKiosk()) showSettings(); return; }
@@ -333,6 +369,12 @@ public class MainActivity extends Activity {
             if (on) enterKiosk(); else exitKiosk();
             Toast.makeText(MainActivity.this, on ? "Kiosk lock on" : "Kiosk lock off", Toast.LENGTH_SHORT).show();
         }); }
+        /** Off hours: screen off until this time (ms). False = someone touched the screen just now. */
+        @JavascriptInterface public boolean sleepUntil(String at) {
+            if (System.currentTimeMillis() - lastTouch < 60000) return false;
+            try { final long t = (long) Double.parseDouble(at); runOnUiThread(() -> goToSleep(t)); return true; } catch (Exception e) { return false; }
+        }
+        @JavascriptInterface public void awake() { runOnUiThread(MainActivity.this::wakeUp); }
         @JavascriptInterface public int appVersionCode() { return BuildConfig.VERSION_CODE; }
         @JavascriptInterface public boolean isDeviceOwner() { return isOwner(); }
         /** Battery for the tablet's top bar: {"level":0-100,"charging":true|false}. */
@@ -585,6 +627,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        wakeUp();
         web.onResume();
         hideSystemUi();
     }
@@ -598,6 +641,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
+        sleepHandler.removeCallbacksAndMessages(null);
         if (scope != null) scope.release();
         if (web != null) web.destroy();
         super.onDestroy();

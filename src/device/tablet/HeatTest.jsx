@@ -4,7 +4,7 @@
 // chart. Needs the EDT Offline app and a USB thermal camera.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { askCameraPermission } from './usbCamera.js';
-import { RotateCcw } from 'lucide-react';
+import { RotateCcw, RotateCw, FlipHorizontal2 } from 'lucide-react';
 import { C, Eyebrow, Data, Display, Text, Btn, SANS } from '../../ui/kit.jsx';
 import { TopBar, Back, usePortrait } from './chrome.jsx';
 import { b64ToBytes, decodeThermal, paintThermal, THERMAL_SIZE } from '../../lib/thermal.js';
@@ -14,8 +14,14 @@ const { W, H } = THERMAL_SIZE;
 const WHO = { reg: { name: 'Regular dryer', color: C.or }, suki: { name: 'SUKI', color: C.lime } };
 
 // While °C isn't decoded for a frame type, one sample of it is sent per app start.
-const samples = [];
 const sampled = new Set();
+// Where a point of the camera's picture lands after turning and mirroring it, in % of the box.
+function spot({ x, y }, { rot, flip }) {
+  let u = x / W; let v = y / H;
+  for (let r = 0; r < rot; r += 90) [u, v] = [1 - v, u];
+  if (flip) u = 1 - u;
+  return { left: `${u * 100}%`, top: `${v * 100}%` };
+}
 
 // What one recording looked like, leaving out the first two seconds while the hair warms up.
 function summary(pts) {
@@ -72,6 +78,11 @@ export default function HeatTest({ go, products, openProduct, setBusyFlow, api }
   const [run, setRun] = useState(null);      // { startAt, endsAt }
   const [left, setLeft] = useState(0);
   const [lines, setLines] = useState({ reg: [], suki: [] });
+  // Which way up the camera sits on this tablet. Staff turn the picture once; the tablet remembers.
+  const viewKey = `edt-heat-view:${V ? 'upright' : 'sideways'}`;
+  const [view, setView] = useState(() => { try { return JSON.parse(localStorage.getItem(viewKey)) || { rot: V ? 180 : 0, flip: false }; } catch { return { rot: V ? 180 : 0, flip: false }; } });
+  const viewRef = useRef(view); viewRef.current = view;
+  const turn = (v) => { setView(v); try { localStorage.setItem(viewKey, JSON.stringify(v)); } catch { /* not saved */ } };
   const canvas = useRef(null); const small = useRef(null);
   const frames = useRef(0); const recent = useRef([]); const unitC = useRef(false);
   const camOk = Boolean(native && usb?.state === 'open' && usb?.raw);
@@ -106,19 +117,24 @@ export default function HeatTest({ go, products, openProduct, setBusyFlow, api }
     window.__edtScopeRaw = (b64, w) => {
       const d = decodeThermal(b64ToBytes(b64), w);
       frames.current += 1;
-      // A few raw frames for checking the readings against the camera's own (heat only, no photo of anyone).
-      if (d.raw16 && samples.length < 8 && Date.now() - (samples[samples.length - 1] || 0) > 6000) { samples.push(Date.now()); api?.('debugBlob', { b64, name: `heat16-${samples.length}` }).catch(() => {}); }
-      else if (!d.celsius && !d.raw16 && frames.current === 40 && !sampled.has(b64.length)) { sampled.add(b64.length); api?.('debugBlob', { b64, name: `thermal-${w}-${d.debug.rows || 0}` }).catch(() => {}); }
+      if (!d.celsius && !d.raw16 && frames.current === 40 && !sampled.has(b64.length)) { sampled.add(b64.length); api?.('debugBlob', { b64, name: `thermal-${w}-${d.debug.rows || 0}` }).catch(() => {}); }
       if (frames.current === 1 || frames.current % 40 === 0) { window.__edtHeatDebug = { ...d.debug, celsius: d.celsius, frames: frames.current }; if (frames.current === 1) window.__edtBeat?.(); }
       if (!d.values) return;
       const r = paintThermal(small.current.getContext('2d'), d.values, d.celsius);
       const c = canvas.current;
-      if (c) { const ctx = c.getContext('2d'); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(small.current, 0, 0, c.width, c.height); }
+      if (c) {
+        const { rot, flip } = viewRef.current; const side = rot % 180 !== 0;
+        const cw = side ? 480 : 640; const ch = side ? 640 : 480;
+        if (c.width !== cw) { c.width = cw; c.height = ch; }
+        const ctx = c.getContext('2d'); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+        ctx.save(); ctx.translate(cw / 2, ch / 2); if (flip) ctx.scale(-1, 1); ctx.rotate((rot * Math.PI) / 180);
+        ctx.drawImage(small.current, -320, -240, 640, 480); ctx.restore();
+      }
       // steady the reading: the middle of the last three frames
       recent.current = [...recent.current.slice(-2), r.hot.v];
       const mid = [...recent.current].sort((a, b) => a - b)[Math.floor(recent.current.length / 2)];
       unitC.current = d.celsius;
-      setNow({ hot: { ...r.hot, v: mid }, celsius: d.celsius });
+      setNow({ hot: { ...r.hot, v: mid }, lo: r.lo, hi: r.hi, celsius: d.celsius });
     };
     // Newer app: only the useful part of each frame, about 12 a second.
     native.scopeRate?.(80, 292 * 512);
@@ -234,10 +250,18 @@ export default function HeatTest({ go, products, openProduct, setBusyFlow, api }
     <div style={{ position: 'absolute', inset: 0, background: C.ch }}>
       <TopBar dark showTv={false} left={<Back dark label="Back" onClick={() => { setRun(null); if (who === 'suki' && !run) { setWho('reg'); } else setStep('intro'); }} />} right={<Data color={camOk ? C.lime : C.dune} size={11}>{status}</Data>} />
       <div style={V ? { position: 'absolute', left: 48, right: 48, top: 96, height: 540, display: 'flex', alignItems: 'center' } : { position: 'absolute', left: 48, top: 92, bottom: 32, width: 640, display: 'flex', alignItems: 'center' }}>
-        <div style={{ position: 'relative', width: '100%', aspectRatio: `${W}/${H}`, background: '#000' }}>
+        <div style={{ position: 'relative', background: '#000', ...(view.rot % 180 ? { height: V ? '100%' : 'min(100%, 660px)', aspectRatio: `${H}/${W}`, margin: '0 auto' } : { width: '100%', aspectRatio: `${W}/${H}` }) }}>
           <canvas ref={canvas} width={640} height={480} style={{ width: '100%', height: '100%', display: 'block' }} />
           <Data color={C.wh} size={12} style={{ position: 'absolute', left: 14, top: 12 }}>{me.name}</Data>
-          {now && <span style={{ position: 'absolute', left: `${(now.hot.x / W) * 100}%`, top: `${(now.hot.y / H) * 100}%`, width: 22, height: 22, marginLeft: -11, marginTop: -11, border: `2px solid ${C.wh}`, borderRadius: '50%', boxShadow: '0 0 0 1px rgba(0,0,0,.6)' }} />}
+          {now && <span style={{ position: 'absolute', ...spot(now.hot, view), width: 22, height: 22, marginLeft: -11, marginTop: -11, border: `2px solid ${C.wh}`, borderRadius: '50%', boxShadow: '0 0 0 1px rgba(0,0,0,.6)' }} />}
+          {now && celsius && <Data color={C.wh} size={11} style={{ position: 'absolute', left: 14, bottom: 14 }}>{`${Math.round(now.lo)}° – ${Math.round(now.hi)}°`}</Data>}
+          {now && !run && (
+            <div style={{ position: 'absolute', right: 10, bottom: 10, display: 'flex', gap: 6 }}>
+              {[['Turn picture', RotateCw, () => turn({ ...view, rot: (view.rot + 90) % 360 })], ['Mirror picture', FlipHorizontal2, () => turn({ ...view, flip: !view.flip })]].map(([l, I, on]) => (
+                <button key={l} type="button" aria-label={l} title={l} onClick={on} style={{ width: 44, height: 44, border: 0, background: 'rgba(19,19,19,.6)', color: C.wh, display: 'grid', placeItems: 'center', cursor: 'pointer' }}><I size={20} /></button>
+              ))}
+            </div>
+          )}
           {!now && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', padding: 40, textAlign: 'center' }}>{fix || <Text size={18} color={C.dune}>{camOk ? 'Starting the camera…' : status}</Text>}</div>}
         </div>
       </div>

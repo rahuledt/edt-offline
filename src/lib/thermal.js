@@ -63,6 +63,8 @@ function decode344(bytes, debug) {
     let lo = 1e9; let hi = 0; let sum = 0;
     for (let i = 0; i < W * H; i += 1) { const v = u16at(bytes, i * 2); values[i] = v; sum += v; if (v < lo) lo = v; if (v > hi) hi = v; }
     const mean = sum / (W * H);
+    // The camera's first frames after starting aren't readings yet.
+    if (lo < 640 || hi - lo > 14000) return { values: null, celsius: false, raw16: true, debug: { ...debug, mode: 'code16', why: 'warming up' } };
     const d = { ...debug, mode: 'code16', cMin: lo, cMax: hi, cMean: Math.round(mean), cMid: u16at(bytes, (96 * W + 128) * 2), meta: hex(bytes, PIC, 64), meta2: hex(bytes, PIC + W * 2, 32) };
     const celsius = codeToC(mean) > -10 && codeToC(mean) < 120 && codeToC(lo) > -45 && codeToC(hi) < 500;
     if (celsius) for (let i = 0; i < W * H; i += 1) values[i] = codeToC(values[i]);
@@ -115,9 +117,12 @@ export function decodeThermal(bytes, w = W) {
 export function paintThermal(ctx, values, celsius) {
   let lo = 1e9; let hi = -1e9;
   for (let i = 0; i < values.length; i += 1) { const v = values[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
-  // Colours follow the scene, but a flat scene isn't stretched into noise, and the
-  // scale moves gently so the picture doesn't flicker.
-  const min = celsius ? 12 : (hi > 300 ? 400 : 60);
+  // Colours follow the scene. A few extreme points (a lamp) don't darken the rest, a
+  // flat scene isn't stretched into noise, and the scale moves gently (no flicker).
+  const some = []; for (let i = 0; i < values.length; i += 23) some.push(values[i]);
+  some.sort((a, b) => a - b);
+  lo = some[Math.floor(some.length * 0.01)]; hi = some[Math.floor(some.length * 0.995)];
+  const min = celsius ? 4 : (hi > 300 ? 260 : 40);
   if (hi - lo < min) hi = lo + min;
   const last = ctx.__scale;
   if (last && last.celsius === celsius) { lo = last.lo + (lo - last.lo) * 0.35; hi = last.hi + (hi - last.hi) * 0.5; }
@@ -129,7 +134,8 @@ export function paintThermal(ctx, values, celsius) {
   for (let y = 0; y < H; y += 1) {
     for (let x = 0; x < W; x += 1) {
       const i = y * W + x; const v = values[i];
-      const p = Math.max(0, Math.min(255, Math.round(((v - lo) / span) * 255)));
+      // Start at purple rather than black, and lift the middle, so the room stays visible.
+      const p = Math.round((0.14 + 0.86 * Math.max(0, Math.min(1, (v - lo) / span)) ** 0.75) * 255);
       img.data[i * 4] = PALETTE[p * 3]; img.data[i * 4 + 1] = PALETTE[p * 3 + 1]; img.data[i * 4 + 2] = PALETTE[p * 3 + 2]; img.data[i * 4 + 3] = 255;
       if (x > 6 && x < W - 6 && y > 6 && y < H - 6 && v > hot.v) { hot.v = v; hot.x = x; hot.y = y; }
       // ignore a thin border and the centre line when looking for the hottest point

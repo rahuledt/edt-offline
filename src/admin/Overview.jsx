@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Monitor, Tablet, SkipBack, Pause, Play, SkipForward, ArrowRight, Zap } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient.js';
 import { C, Data, Text, Btn, Eyebrow } from '../ui/kit.jsx';
-import { PageHead, Stat, Status, isOnline, ago } from './dui.jsx';
+import { PageHead, Stat, Status, isOnline, isAsleep, ago } from './dui.jsx';
 import { adminApi } from './api.js';
 
 const startOfDay = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.toISOString(); };
@@ -20,10 +20,10 @@ export default function Overview({ data, go }) {
     ]).then(([h, l, p]) => setCounts({ hair: h.count ?? 0, leads: l.count ?? 0, portraits: p.count ?? 0 }));
   }, []);
 
-  const online = data.devices.filter((d) => isOnline(d.last_seen) && !d.status?.away);
+  const online = data.devices.filter((d) => isOnline(d.last_seen) && !d.status?.away && !isAsleep(d.status));
   const videos = data.media.filter((m) => m.kind === 'video');
   const untagged = videos.filter((m) => !(m.product_ids || []).length && !m.hidden);
-  const offline = data.devices.filter((d) => !isOnline(d.last_seen) || d.status?.away);
+  const offline = data.devices.filter((d) => !isAsleep(d.status) && (!isOnline(d.last_seen) || d.status?.away));
   const groups = useMemo(() => {
     const byStore = new Map(data.stores.map((s) => [s.id, { store: s, devices: [] }]));
     const none = { store: { id: null, name: 'No store yet' }, devices: [] };

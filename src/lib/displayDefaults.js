@@ -16,6 +16,7 @@ export const TV_DEFAULTS = {
 };
 
 export const TABLET_DEFAULTS = {
+  sleep: { on: false, off: '22:00', wake: '10:00' }, // screen off outside store hours
   attractLoopId: null,      // the video loop when nobody is using the tablet; null = every video
   modules: { products: true, watch: true, hair: true, booth: true, heat: false },
   welcome: true,
@@ -47,6 +48,7 @@ export const withTvDefaults = (c) => {
 export const withTabletDefaults = (c) => {
   const v = { ...TABLET_DEFAULTS, ...(c || {}) };
   v.modules = { ...TABLET_DEFAULTS.modules, ...(c?.modules || {}) };
+  v.sleep = { ...TABLET_DEFAULTS.sleep, ...(c?.sleep || {}) };
   if (c?.apps === 'catalog' && !c?.modules) v.modules = { ...v.modules, booth: false };
   if (c?.apps === 'booth' && !c?.modules) v.modules = { products: false, watch: false, hair: false, booth: true };
   return v;

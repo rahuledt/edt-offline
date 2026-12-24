@@ -60,7 +60,10 @@ export function ago(ts) {
   if (s < 60) return `${s}s ago`; if (s < 3600) return `${Math.round(s / 60)} min ago`;
   if (s < 86400) return `${Math.round(s / 3600)} h ago`; return `${Math.round(s / 86400)} d ago`;
 }
+// Off hours: the tablet switched its own screen off until this time.
+export const isAsleep = (status) => Number(status?.sleeping) > Date.now() - 3 * 60000;
 export function Status({ ts, status }) {
+  if (isAsleep(status)) return <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Dot color="#4F7FE0" size={8} /><Data color={C.clay} size={11}>{`Screen off · turns on ${new Date(Number(status.sleeping)).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`}</Data></span>;
   const away = Boolean(status?.away);
   const on = isOnline(ts) && !away;
   const label = on ? 'Online' : away ? `App closed or screen off · ${ago(ts)}` : `Offline · ${ago(ts)}`;

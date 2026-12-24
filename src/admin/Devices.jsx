@@ -1,12 +1,13 @@
 // D06/D07 · Stores & screens — pair devices, set up each tablet and TV.
 import React, { useMemo, useRef, useState } from 'react';
-import { Plus, Monitor, Tablet, Zap, RotateCw, Trash2, Download, X, Upload } from 'lucide-react';
+import { Plus, Monitor, Tablet, Zap, RotateCw, Trash2, Download, X, Upload, BookOpen, Moon } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient.js';
 import { C, MONO, Data, Text, Btn, Eyebrow, Toggle, Chip } from '../ui/kit.jsx';
 import { withTvDefaults, withTabletDefaults } from '../lib/displayDefaults.js';
 import { PageHead, Field, Input, Select, Sheet, Status, Notice, Segmented, Empty } from './dui.jsx';
 import { adminApi, must, notifyDevices } from './api.js';
 import { uploadImage } from './images.js';
+import SetupGuide from './SetupGuide.jsx';
 import { isLight, effectCount, defaultOrder } from '../lib/lights.js';
 
 const ptitle = (p) => p.title || p.sh_title || 'Untitled';
@@ -15,6 +16,7 @@ export default function Devices({ data, reload }) {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(null);
   const [storeOpen, setStoreOpen] = useState(null); // store row or {}
+  const [guide, setGuide] = useState(false);
   const [flash, setFlash] = useState('');
   const say = (t) => { setFlash(t); setTimeout(() => setFlash(''), 3000); };
 
@@ -32,7 +34,7 @@ export default function Devices({ data, reload }) {
   return (
     <>
       <PageHead eyebrow={`${data.devices.length} screens · ${data.stores.length} stores`} title="Stores & screens"
-        actions={<><Btn kind="light" h={44} onClick={() => setStoreOpen({})}>Add store</Btn><Btn kind="dark" h={44} icon={<Plus size={16} />} onClick={() => setAdding(true)}>Add screen</Btn></>} />
+        actions={<><Btn kind="light" h={44} icon={<BookOpen size={16} />} onClick={() => setGuide(true)}>Setup guide</Btn><Btn kind="light" h={44} onClick={() => setStoreOpen({})}>Add store</Btn><Btn kind="dark" h={44} icon={<Plus size={16} />} onClick={() => setAdding(true)}>Add screen</Btn></>} />
       {flash && <Notice>{flash}</Notice>}
       {!data.stores.length && !data.devices.length && (
         <Empty title="Start with a store." action={<Btn kind="dark" h={44} onClick={() => setStoreOpen({})}>Add store</Btn>}>
@@ -65,7 +67,8 @@ export default function Devices({ data, reload }) {
           })}
         </div>
       ))}
-      {adding && <AddDevice stores={data.stores} onClose={() => setAdding(false)} onDone={(dev) => { setAdding(false); reload(['devices']); say(`Paired ${dev.name}`); setEditing(dev.id); }} />}
+      {guide && <SetupGuide onClose={() => setGuide(false)} onAdd={() => { setGuide(false); setAdding(true); }} />}
+      {adding && <AddDevice onGuide={() => { setAdding(false); setGuide(true); }} stores={data.stores} onClose={() => setAdding(false)} onDone={(dev) => { setAdding(false); reload(['devices']); say(`Paired ${dev.name}`); setEditing(dev.id); }} />}
       {storeOpen && <StoreSheet store={storeOpen} onClose={() => setStoreOpen(null)} reload={reload} />}
       {editing && data.devices.find((x) => x.id === editing) && (
         <DeviceSheet device={data.devices.find((x) => x.id === editing)} data={data} reload={reload} onClose={() => setEditing(null)} cmd={cmd} />
@@ -97,7 +100,7 @@ function StoreSheet({ store, onClose, reload }) {
   );
 }
 
-function AddDevice({ stores, onClose, onDone }) {
+function AddDevice({ stores, onClose, onDone, onGuide }) {
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [role, setRole] = useState('tablet');
@@ -114,6 +117,7 @@ function AddDevice({ stores, onClose, onDone }) {
       footer={<><Btn kind="light" onClick={onClose}>Cancel</Btn><Btn kind="dark" onClick={submit} disabled={busy || code.replace(/\W/g, '').length < 6}>{busy ? 'Pairing…' : 'Pair'}</Btn></>}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
         <Text size={14} color={C.clay}>Open EDT Offline on the TV or tablet. Type the 6-letter code it shows.</Text>
+        <button type="button" onClick={onGuide} style={{ alignSelf: 'flex-start', border: 0, background: 'none', padding: 0, textDecoration: 'underline', cursor: 'pointer' }}><Data size={11} color={C.ch}>New tablet? See the setup guide first</Data></button>
         <Field label="Code on the screen"><Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="K7F 92Q" autoFocus style={{ ...MONO, fontSize: 24, height: 56, letterSpacing: '0.15em' }} /></Field>
         <Field label="This screen is a"><Segmented value={role} onChange={setRole} options={[['tablet', 'Tablet'], ['tv', 'TV']]} /></Field>
         <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder={role === 'tv' ? 'Window TV' : 'Counter tablet'} /></Field>
@@ -136,6 +140,8 @@ const SwitchRow = ({ label, sub, on, onChange }) => (
   </div>
 );
 
+// First app build that can switch the tablet's screen off and wake it.
+const SLEEP_APP = 36;
 const LIGHT_COLOURS = [['#FFFFFF', 'White'], ['#FFB46B', 'Warm white'], ['#FF0000', 'Red'], ['#FF5A00', 'Orange'], ['#FFD000', 'Yellow'], ['#D9F23A', 'Lime'], ['#00FF00', 'Green'], ['#00FFFF', 'Cyan'], ['#0000FF', 'Blue'], ['#8A2BE2', 'Purple'], ['#FF2D95', 'Pink']];
 
 // Bluetooth LED strips under the products: find them from the tablet, say which product each one sits under.
@@ -396,6 +402,19 @@ function DeviceSheet({ device: d, data, reload, onClose, cmd }) {
               </Field>
             </>}
             <Text size={13} color={C.clay}>This tablet’s own wallpapers and headlines: Look &amp; text → pick this tablet.</Text>
+          </Section>
+          <Section title="Screen on & off">
+            <SwitchRow label="Turn the screen off outside store hours" sub="Every day, by the tablet’s own clock. Lights under the products go off too" on={cfg.sleep.on} onChange={(v) => set({ sleep: { ...cfg.sleep, on: v } })} />
+            {cfg.sleep.on && <>
+              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                <Field label="Turns on at" style={{ width: 150 }}><Input type="time" value={cfg.sleep.wake} onChange={(e) => set({ sleep: { ...cfg.sleep, wake: e.target.value } })} /></Field>
+                <Field label="Turns off at" style={{ width: 150 }}><Input type="time" value={cfg.sleep.off} onChange={(e) => set({ sleep: { ...cfg.sleep, off: e.target.value } })} /></Field>
+              </div>
+              <Text size={13} color={C.clay} lh={1.45}>After the off time it waits until nobody has touched it for 5 minutes. The power button wakes it early; it goes off again 5 minutes after the last touch. Keep the tablet switched on and charging: this turns off the screen, not the tablet.</Text>
+            </>}
+            {(Number(String(d.app_version || '').split('.')[2]) || 0) < SLEEP_APP && <Notice tone="error">{`Update the app on this tablet first (1.0.${SLEEP_APP} or newer). Until then the screen only goes black.`}</Notice>}
+            {d.status?.owner === false && <Notice>This tablet isn’t device owner, so it goes black and then switches off after its own screen timeout (tablet Settings → Display). See Setup guide, step 5.</Notice>}
+            <div><Btn kind="light" h={40} icon={<Moon size={14} />} onClick={() => { if (window.confirm(`Turn ${d.name} off for one minute? It should come back by itself.`)) cmd(d, 'sleepTest'); }}>Test: off for 1 minute</Btn></div>
           </Section>
           <LightsSection d={d} cfg={cfg} set={set} products={products} cmd={cmd} />
           <Section title="Attract loop & TV">

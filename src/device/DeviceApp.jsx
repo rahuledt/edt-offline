@@ -18,6 +18,8 @@ const requestWakeLock = async () => {
   try { if ('wakeLock' in navigator) return await navigator.wakeLock.request('screen'); } catch { /* not supported */ }
   return null;
 };
+import { useSleep } from './useSleep.js';
+import { setLight } from '../lib/lights.js';
 import TvScreen from './tv/TvScreen.jsx';
 import TabletScreen from './tablet/TabletScreen.jsx';
 import { installApp } from './appUpdate.js';
@@ -142,12 +144,29 @@ export default function DeviceApp() {
     return () => { bus.removeEventListener('cmd', on); clearTimeout(t); };
   }, []);
 
+  // ---------- daily on/off times (tablets) ----------
+  const tabletCfg = bundle?.device?.claimed && bundle.device.role === 'tablet' ? bundle.config : null;
+  const { until: asleep, sleep } = useSleep({ cfg: tabletCfg?.sleep, isBusy: () => busyRef.current || Boolean(staff) });
+  const asleepRef = useRef(0); asleepRef.current = asleep;
+  const sleepInfo = () => (asleepRef.current ? { sleeping: asleepRef.current } : {});
+  useEffect(() => {
+    if (asleep) for (const l of tabletCfg?.lights || []) if (l.address) setLight(l, 0);
+    window.__edtBeat?.();
+  }, [Boolean(asleep)]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Dashboard "Test": off for one minute, then on again.
+  useEffect(() => {
+    const bus = busRef.current;
+    const on = (e) => { if (e.detail?.type === 'sleepTest') sleep(Date.now() + 60000); };
+    bus.addEventListener('cmd', on);
+    return () => bus.removeEventListener('cmd', on);
+  }, [sleep]);
+
   // ---------- heartbeat (also catches changes if the live channel missed them) ----------
   useEffect(() => {
     if (!identity) return;
     const beat = async () => {
       try {
-        const r = await deviceApi('heartbeat', identity, { status: { ...statusRef.current, build: BUILD_ID, ...scopeInfo(), ...bleInfo() }, appVersion: appVersion() });
+        const r = await deviceApi('heartbeat', identity, { status: { ...statusRef.current, build: BUILD_ID, ...sleepInfo(), ...scopeInfo(), ...bleInfo() }, appVersion: appVersion() });
         setNetError('');
         if (r.rev && r.rev !== bundleRef.current?.rev) fetchBundle();
       } catch (e) {
@@ -162,7 +181,7 @@ export default function DeviceApp() {
     // switched off (Android pauses the app then), and check in again on return.
     window.__edtBeat = beat;
     const vis = () => {
-      if (document.visibilityState === 'hidden') deviceApi('heartbeat', identity, { status: { ...statusRef.current, build: BUILD_ID, away: true, ...scopeInfo(), ...bleInfo() }, appVersion: appVersion() }).catch(() => {});
+      if (document.visibilityState === 'hidden') deviceApi('heartbeat', identity, { status: { ...statusRef.current, build: BUILD_ID, away: true, ...sleepInfo(), ...scopeInfo(), ...bleInfo() }, appVersion: appVersion() }).catch(() => {});
       else beat();
     };
     window.addEventListener('online', online);
@@ -176,12 +195,17 @@ export default function DeviceApp() {
   // ---------- housekeeping ----------
   useEffect(() => {
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }, []);
+  // Keep the screen on, except during the tablet's off hours.
+  const dark = Boolean(asleep);
+  useEffect(() => {
+    if (dark) return undefined;
     let lock = null;
     const grab = async () => { if (document.visibilityState === 'visible') lock = await requestWakeLock(); };
     grab();
     document.addEventListener('visibilitychange', grab);
     return () => { document.removeEventListener('visibilitychange', grab); try { lock?.release(); } catch {} };
-  }, []);
+  }, [dark]);
 
   const reportStatus = useCallback((s) => { statusRef.current = s; }, []);
   const setBusy = useCallback((b) => { busyRef.current = b; }, []);
@@ -204,6 +228,7 @@ export default function DeviceApp() {
   let body;
   if (!identity || !bundle) body = <Splash text={netError ? `Connecting… (${netError})` : 'Starting…'} />;
   else if (!d?.claimed || !d?.role) body = <Pairing code={d?.pairCode} error={netError} />;
+  else if (asleep) body = <div style={{ position: 'absolute', inset: 0, background: '#000' }} />;
   else if (d.role === 'tv') body = <TvScreen bundle={bundle} bus={busRef.current} reportStatus={reportStatus} setBusy={setBusy} />;
   else body = <TabletScreen bundle={bundle} bus={busRef.current} reportStatus={reportStatus} setBusy={setBusy} api={api} openStaff={openStaff} staffOpen={Boolean(staff)} closeStaff={() => setStaff(null)} refresh={fetchBundle} />;
 

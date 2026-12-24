@@ -6,6 +6,10 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Daily on/off times: wake the screen at opening time. -->
+    <uses-permission android:name="android.permission.TURN_SCREEN_ON" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Team check-in saves where the tablet is, with the selfie. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -86,6 +90,7 @@
         </receiver>
 
         <receiver android:name=".Updater$InstallResult" android:exported="false" />
+        <receiver android:name=".WakeReceiver" android:exported="false" />
 
         <receiver
             android:name=".AdminReceiver"

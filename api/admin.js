@@ -12,7 +12,7 @@ import { db, handler, must, check, normalizeCode, broadcast, toDevice, randomKey
 import { TV_DEFAULTS, TABLET_DEFAULTS } from '../src/lib/displayDefaults.js';
 
 const SHOP = (process.env.SHOPIFY_STORE_URL || 'https://edtworld.com').replace(/\/+$/, '');
-const ADMIN_COMMANDS = new Set(['identify', 'reload', 'showProduct', 'closeProduct', 'playVideo', 'stopVideo', 'next', 'prev', 'pause', 'play', 'updateApp', 'scanLights', 'flashLight', 'lightLook', 'appSettings', 'releaseDevice', 'kioskOn', 'kioskOff']);
+const ADMIN_COMMANDS = new Set(['identify', 'reload', 'showProduct', 'closeProduct', 'playVideo', 'stopVideo', 'next', 'prev', 'pause', 'play', 'updateApp', 'scanLights', 'flashLight', 'lightLook', 'appSettings', 'releaseDevice', 'kioskOn', 'kioskOff', 'sleepTest']);
 
 const COMMAND_WORDS = {
   identify: 'Identify', reload: 'Reload', showProduct: 'Show product', closeProduct: 'Close product', playVideo: 'Play video', stopVideo: 'Stop video',
