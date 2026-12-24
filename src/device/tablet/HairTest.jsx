@@ -180,6 +180,14 @@ function Scope({ shots, setShots, onBack, onDone, say }) {
   }, []);
 
   useEffect(() => { if (!usbOn) start(camId); }, [camId, start, usbOn]);
+  // The scope is refused until the app has the Camera permission. Once a tablet
+  // camera has opened (permission given), try the scope again, once.
+  const usbRetried = useRef(false);
+  useEffect(() => {
+    if (!native || !ready || usb?.state !== 'denied' || usbRetried.current) return;
+    usbRetried.current = true;
+    native.scopeConnect?.();
+  }, [native, ready, usb?.state]);
   useEffect(() => () => streamRef.current?.getTracks().forEach((t) => t.stop()), []);
   useEffect(() => {
     const onChange = async () => setCams((await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput'));

@@ -2,7 +2,8 @@
 // Two recordings, one after the other: a regular dryer, then SUKI. Each one draws
 // the heat on the hair second by second, and the result puts both lines on one
 // chart. Needs the EDT Offline app and a USB thermal camera.
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { askCameraPermission } from './usbCamera.js';
 import { RotateCcw } from 'lucide-react';
 import { C, Eyebrow, Data, Display, Text, Btn, SANS } from '../../ui/kit.jsx';
 import { TopBar, Back, usePortrait } from './chrome.jsx';
@@ -81,6 +82,20 @@ export default function HeatTest({ go, products, openProduct, setBusyFlow, api }
     return () => { window.__edtScope = null; };
   }, [native]);
 
+  // Refused: nearly always the app's Camera permission is missing. Ask for it once, then try the USB camera again.
+  const [noCam, setNoCam] = useState(false); // Camera permission is off and Android won't ask again
+  const asked = useRef(false);
+  const retryUsb = useCallback(async () => {
+    const ok = await askCameraPermission();
+    setNoCam(!ok);
+    if (ok) native?.scopeConnect?.();
+  }, [native]);
+  useEffect(() => {
+    if (!native || usb?.state !== 'denied' || asked.current) return;
+    asked.current = true;
+    retryUsb();
+  }, [native, usb?.state, retryUsb]);
+
   useEffect(() => { setBusyFlow?.(step === 'live'); return () => setBusyFlow?.(false); }, [step, setBusyFlow]);
 
   // Live frames from the camera.
@@ -127,8 +142,14 @@ export default function HeatTest({ go, products, openProduct, setBusyFlow, api }
   const suki = products.find((p) => /^suki/i.test(p.title));
   const celsius = now ? now.celsius : unitC.current;
   const show = (v) => (v == null || v < -1e8 ? '—' : celsius ? `${Math.round(v)}°C` : `${Math.round((v / 255) * 100)}`);
-  const status = !native ? 'Open this on the store tablet app' : camOk ? 'Thermal camera connected' : usb?.state === 'open' ? 'That’s the hair scope — plug in the thermal camera' : usb?.state === 'asking' ? 'Tap Allow on the screen' : usb?.state === 'noframes' ? 'Camera found, but no picture — unplug and plug it in again' : 'Plug the thermal camera into the tablet';
+  const status = !native ? 'Open this on the store tablet app' : camOk ? 'Thermal camera connected' : usb?.state === 'open' ? 'That’s the hair scope — plug in the thermal camera' : usb?.state === 'asking' ? 'Tap Allow on the screen' : usb?.state === 'denied' ? (noCam ? 'Camera permission is off for this app' : 'Thermal camera found, but access was refused') : usb?.state === 'error' ? 'Camera found, but it didn’t start — unplug and plug it in again' : usb?.state === 'noframes' ? 'Camera found, but no picture — unplug and plug it in again' : 'Plug the thermal camera into the tablet';
   const series = ['reg', 'suki'].map((k) => ({ ...WHO[k], pts: lines[k] }));
+  const fix = native && usb?.state === 'denied' ? (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'flex-start', border: '1px solid #3A3A36', padding: 18, maxWidth: 520, textAlign: 'left' }}>
+      <Text size={16} color={C.wh} lh={1.4}>{noCam ? 'The thermal camera is plugged in, but the Camera permission is off for EDT Offline. In the tablet’s Settings: Apps → EDT Offline → Permissions → Camera → Allow. Then come back and tap Try again.' : 'The thermal camera is plugged in, but the tablet refused access. Tap Try again, then Allow on each question.'}</Text>
+      <Btn kind="lime" h={48} onClick={retryUsb}>Try again</Btn>
+    </div>
+  ) : null;
 
   if (step === 'intro') {
     const steps = [['01', 'Regular dryer first', 'Blow it on a hair strand in front of the camera for 15 seconds'], ['02', 'Then SUKI', 'A fresh strand, the same distance away, for 15 seconds'], ['03', 'Compare the two lines', 'One chart shows how the heat on the hair behaved with each dryer']];
@@ -140,6 +161,7 @@ export default function HeatTest({ go, products, openProduct, setBusyFlow, api }
             <Eyebrow color={C.lime}>SUKI · heat test</Eyebrow>
             <Display size={56} color={C.wh}>Heat you can see.</Display>
             <Text size={18} color={C.dune} lh={1.45} style={{ maxWidth: 520 }}>Too much heat is what damages hair. A thermal camera records the heat on the hair from a regular dryer, then from SUKI, so you can see the difference.</Text>
+            {fix}
             <div style={{ marginTop: 'auto' }}><Btn kind="lime" h={64} style={{ width: 360 }} onClick={restart}>Start</Btn></div>
           </div>
           <div style={{ width: 520, borderBottom: `1px solid ${C.lineD}`, alignSelf: 'center' }}>
@@ -211,7 +233,7 @@ export default function HeatTest({ go, products, openProduct, setBusyFlow, api }
           <canvas ref={canvas} width={640} height={480} style={{ width: '100%', height: '100%', display: 'block' }} />
           <Data color={C.wh} size={12} style={{ position: 'absolute', left: 14, top: 12 }}>{me.name}</Data>
           {now && <span style={{ position: 'absolute', left: `${(now.hot.x / W) * 100}%`, top: `${(now.hot.y / H) * 100}%`, width: 22, height: 22, marginLeft: -11, marginTop: -11, border: `2px solid ${C.wh}`, borderRadius: '50%', boxShadow: '0 0 0 1px rgba(0,0,0,.6)' }} />}
-          {!now && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', padding: 40, textAlign: 'center' }}><Text size={18} color={C.dune}>{camOk ? 'Starting the camera…' : status}</Text></div>}
+          {!now && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', padding: 40, textAlign: 'center' }}>{fix || <Text size={18} color={C.dune}>{camOk ? 'Starting the camera…' : status}</Text>}</div>}
         </div>
       </div>
       <div style={{ position: 'absolute', left: V ? 48 : 728, right: 48, top: V ? 660 : 104, bottom: 36, display: 'flex', flexDirection: 'column', gap: 14 }}>
