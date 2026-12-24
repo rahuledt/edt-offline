@@ -255,11 +255,21 @@ export async function prunePortraits() {
 export async function pruneCloseUps() {
   try {
     const cutoff = new Date(Date.now() - 23 * 36e5).toISOString();
+    const box = db().storage.from('hairtests');
+    const drop = async (paths) => { if (!paths.length) return; const rm = await box.remove(paths); if (rm.error) throw new Error(rm.error.message); };
     const { data } = await db().from('hair_tests').select('id, image_paths').eq('images_deleted', false).lt('created_at', cutoff).limit(50);
-    if (!data?.length) return;
-    const paths = data.flatMap((t) => t.image_paths || []);
-    if (paths.length) { const rm = await db().storage.from('hairtests').remove(paths); if (rm.error) throw new Error(rm.error.message); }
-    await db().from('hair_tests').update({ images_deleted: true, image_paths: [] }).in('id', data.map((t) => t.id));
+    if (data?.length) {
+      await drop(data.flatMap((t) => t.image_paths || []));
+      await db().from('hair_tests').update({ images_deleted: true, image_paths: [] }).in('id', data.map((t) => t.id));
+    }
+    // Close-ups whose test never finished have no row above: go by the files themselves (day/test/file).
+    const names = async (path) => { const r = await box.list(path, { limit: 200 }); if (r.error) throw new Error(r.error.message); return r.data || []; };
+    for (const day of (await names('')).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d.name) && d.name <= cutoff.slice(0, 10))) {
+      for (const test of await names(day.name)) {
+        const files = await names(`${day.name}/${test.name}`);
+        await drop(files.filter((f) => f.created_at && f.created_at < cutoff).map((f) => `${day.name}/${test.name}/${f.name}`));
+      }
+    }
   } catch (e) { console.warn('pruneCloseUps', e.message); }
 }
 
